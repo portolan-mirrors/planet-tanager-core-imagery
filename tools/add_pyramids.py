@@ -150,6 +150,10 @@ def main():
         if missing:
             raise SystemExit(f"{len(missing)} stores have no pyramid yet, e.g. {missing[0]}")
         for rel, d in done.items():  # the last record of a store wins (a repair follows the first)
+            if rows[rel].get("levels"):
+                # Finished already; later migrations (tools/fix_fill_values.py) may have changed
+                # its sizes since this record, so the record must not overwrite them.
+                continue
             if (rows[rel]["objects"], rows[rel]["bytes"], rows[rel].get("levels")) != (d["objects"], d["bytes"], d["levels"]):
                 # revised: the merge on publish (tools/upload_zarr.py) prefers this row to the bucket's
                 rows[rel].update(objects=d["objects"], bytes=d["bytes"], levels=d["levels"], revised=now())

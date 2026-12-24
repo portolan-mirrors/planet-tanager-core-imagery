@@ -191,8 +191,23 @@ def build(cid, idx):
     return len(styles)
 
 
+def cog_versions(hrefs):
+    """The ETag of each visual COG now."""
+    from upstream import sweep
+    return {h: v["etag"] for h, v in sweep(hrefs).items()}
+
+
 def overview(d, items):
-    srcs = ["/vsicurl/" + i["assets"]["ortho_visual"]["href"] for i in sorted(items, key=lambda i: i["id"])]
+    hrefs = [i["assets"]["ortho_visual"]["href"] for i in sorted(items, key=lambda i: i["id"])]
+    srcs = ["/vsicurl/" + h for h in hrefs]
+    # The mosaic must be of the versions the items' checksums describe: those of the sync's
+    # sweep (work/upstream_heads.json) when there is one, and unchanged while GDAL reads them.
+    from upstream import load_heads
+    saved = load_heads()
+    before = cog_versions(hrefs)
+    moved = [h for h in hrefs if h in saved and saved[h]["etag"] != before[h]]
+    if moved:
+        raise SystemExit(f"{len(moved)} visual COGs changed since they were hashed, e.g. {moved[0]}: sync again")
     # Big intermediate file: put it on the conversion scratch disk when there is one.
     scratch = os.environ.get("TANAGER_SCRATCH")
     if scratch:
@@ -210,6 +225,9 @@ def overview(d, items):
         subprocess.run(["gdal_translate", "-q", "-of", "COG", "-co", "COMPRESS=DEFLATE", "-co", "SPARSE_OK=TRUE",
                         "-co", "OVERVIEW_COMPRESS=DEFLATE", "-co", "BLOCKSIZE=512", str(vrt), str(d / "overview.tif")],
                        check=True, env=env)
+    if cog_versions(hrefs) != before:
+        (d / "overview.tif").unlink()
+        raise SystemExit(f"{d.name}: a visual COG changed while the overview was built: rebuild it")
 
 
 def file_meta(cid):

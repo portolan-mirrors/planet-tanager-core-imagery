@@ -105,8 +105,15 @@ def download(href, h5, expected=None):
         if expected and before["etag"] != expected:
             raise RuntimeError(f"{href} changed since the sweep ({expected} -> {before['etag']}): rerun later")
         h5.unlink(missing_ok=True)
-        subprocess.run(["curl", "-sSf", "--retry", "5", "-o", str(h5), href], check=False)
-        if h5.exists() and h5.stat().st_size == before["size"] and head(href)["etag"] == before["etag"]:
+        hdr = h5.with_name(h5.name + ".headers")
+        subprocess.run(["curl", "-sSf", "--retry", "5", "-D", str(hdr), "-o", str(h5), href], check=False)
+        # The ETag of the GET that delivered the bytes (the last response's), as well as the
+        # HEADs around it, must be the version expected.
+        got = [ln.split(":", 1)[1].strip() for ln in (hdr.read_text(errors="replace").splitlines() if hdr.exists() else [])
+               if ln.lower().startswith("etag:")]
+        hdr.unlink(missing_ok=True)
+        if (h5.exists() and h5.stat().st_size == before["size"] and got and got[-1] == before["etag"]
+                and head(href)["etag"] == before["etag"]):
             return before
         h5.unlink(missing_ok=True)
     raise RuntimeError(f"download failed: {href}")
@@ -130,7 +137,7 @@ def job(row, rel):
         fh.write(json.dumps({"href": href, "size": size, "checksum": "1220" + digest.hexdigest(),
                              "etag": src["etag"], "checked": now()}) + "\n")
     res = subprocess.run([str(PY), "-I", str(ROOT / "tools" / "convert_zarr.py"), str(h5), str(dst),
-                          "--item", item, "--asset", key, "--href", href],
+                          "--item", item, "--asset", key, "--href", href, "--source-etag", src["etag"]],
                          capture_output=True, text=True)
     if res.returncode:
         raise RuntimeError(f"convert failed {href}: {res.stderr[-2000:]}")

@@ -86,18 +86,45 @@ def rewrite(store, rel_dir, fill):
     """Rewrite one array with a new fill_value and every chunk stored; values unchanged."""
     import numpy as np
     import zarr
-    path = str(store / rel_dir)
-    old = zarr.open_array(path, mode="r")
+    import shutil
+    path = store / rel_dir
+    new_path = path.with_name(path.name + ".fillfix")  # built aside, then swapped in
+    if new_path.exists():
+        shutil.rmtree(new_path)
+    old = zarr.open_array(str(path), mode="r")
     data = old[...]
     kw = dict(shape=old.shape, dtype=old.dtype, chunks=old.chunks, shards=old.shards,
               filters=old.filters, compressors=old.compressors, serializer=old.serializer,
               fill_value=fill, attributes=dict(old.attrs), dimension_names=old.metadata.dimension_names,
               config={"write_empty_chunks": True})
-    new = zarr.create_array(path, overwrite=True, **kw)
+    new = zarr.create_array(str(new_path), **kw)
     new[...] = data
-    back = zarr.open_array(path, mode="r")[...]
+    back = zarr.open_array(str(new_path), mode="r")[...]
     if not np.array_equal(back, data, equal_nan=True):
         raise RuntimeError(f"{rel_dir}: values changed in the rewrite")
+    # Only a complete, checked copy replaces the original. An interruption before this
+    # leaves the original whole (its old fill value, so a rerun redoes it); one between the
+    # two steps leaves only the new copy, which finish_swaps() puts in place.
+    old_path = path.with_name(path.name + ".fillold")
+    path.rename(old_path)
+    new_path.rename(path)
+    shutil.rmtree(old_path)
+
+
+def finish_swaps(store):
+    """Complete a rewrite interrupted between moving the original aside and the new copy in."""
+    import shutil
+    for new_path in store.rglob("*.fillfix"):
+        path = new_path.with_name(new_path.name.removesuffix(".fillfix"))
+        old_path = path.with_name(path.name + ".fillold")
+        if path.exists():  # the swap never started: the original is whole, drop the copy
+            shutil.rmtree(new_path)
+        elif old_path.exists():
+            new_path.rename(path)
+    for old_path in store.rglob("*.fillold"):
+        path = old_path.with_name(old_path.name.removesuffix(".fillold"))
+        if path.exists():
+            shutil.rmtree(old_path)
 
 
 def plan(store):
@@ -124,6 +151,7 @@ def fix(rel, resumed=None):
     plan) is finished locally and its planned arrays are sent again."""
     import zarr
     store = SCRATCH / "zarr" / rel
+    finish_swaps(store)
     patched, rewritten = plan(store)
     if resumed:
         patched = sorted(set(patched) | set(resumed["patched"]))

@@ -29,6 +29,8 @@ def head(href):
     def once():
         with urllib.request.urlopen(urllib.request.Request(href, method="HEAD"), timeout=60) as r:
             mod = email.utils.parsedate_to_datetime(r.headers["Last-Modified"])
+            if not r.headers.get("ETag"):
+                raise ValueError(f"{href}: the response has no ETag")
             return {"etag": r.headers.get("ETag"), "size": int(r.headers["Content-Length"]),
                     "modified": mod.strftime("%Y-%m-%dT%H:%M:%SZ")}
     return retry(once)

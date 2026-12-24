@@ -5,7 +5,10 @@ State lives in the bucket at data/sync_state.json, next to the Zarr manifest:
                the crawl the state describes
   collections  per Planet collection: `synced` (when it last changed), the sha256 of each
                item's JSON at that time, and `item_updated`, when each item last changed
-  pending      true while new scenes are only partly converted
+  pending      true while a run's work is unfinished: new scenes partly converted, or records
+               published before the catalog was rebuilt
+  pending_due  {planet collection: item ids} a run started on and did not finish; the next run
+               takes them up even though the published records already show them as current
 
 Commands:
   probe            10 HEAD requests. Prints changed=true when an ETag moved, a collection
@@ -240,6 +243,14 @@ def cmd_probe(_a):
     return 0
 
 
+def carry_over(state, due, touched, hashes):
+    """Add the collections and items an unfinished earlier run started on (pending_due)."""
+    for pid, ids in (state.get("pending_due") or {}).items():
+        if pid in CFG["collections"]:
+            due.setdefault(pid, "unfinished in an earlier run")
+            touched.setdefault(pid, set()).update(i for i in ids if i in hashes.get(pid, {}))
+
+
 def diff(state, hashes, replaced=(), files=None):
     """Collections whose items changed or whose files Planet replaced, as {planet id: reason},
     and Planet collections we do not list."""
@@ -309,6 +320,8 @@ def cmd_run(a):
         print(f"no record of the current version: {h}")
     files = item_files()
     due, _ = diff(state, hashes, replaced, files)
+    touched = touched_items(state, hashes, replaced, files)
+    carry_over(state, due, touched, hashes)
     for pid, why in due.items():
         print(f"due: {pid}: {why}")
     if a.force:
@@ -325,6 +338,10 @@ def cmd_run(a):
         return 0
 
     fetch_work_files()
+    # Recorded before anything is converted or published: if this run stops after publishing
+    # a record, the next one still rebuilds these collections and items.
+    state.update(pending=True, pending_due={pid: sorted(touched.get(pid, set())) for pid in due})
+    put_state(state)
     run([PY, "tools/measure_hdf5.py", "--use-heads"])
     todo = unconverted()
     print(f"{len(todo)} HDF5 files to convert", flush=True)
@@ -345,13 +362,13 @@ def cmd_run(a):
         raise SystemExit(f"{len(left)} files still have no record of their current version, e.g. {left[0]}")
     run([PY, "tools/upload_zarr.py", "--confirm", "--manifests"])
     stamp = now()
-    touched = touched_items(state, hashes, replaced, files)
     for pid in due:
         old = state["collections"].get(pid)
         state["collections"][pid] = {
             "synced": stamp, "items": hashes.get(pid, {}),
             "item_updated": item_updated(old, hashes.get(pid, {}), touched.get(pid, set()), stamp, CFG["synced"])}
     state.update(probe=probe, last_check=stamp, pending=False)
+    state.pop("pending_due", None)
     STATE.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
     cids = [CFG["collections"][p].get("id", p) for p in due]
     run([PY, "tools/build_catalog.py"])
@@ -382,12 +399,14 @@ def cmd_init(a):
     probe = crawl_probe()
     heads = sweep(asset_hrefs())
     write_heads(heads)
-    records = local_records()
+    # The bucket's records, not this checkout's: a store converted here but never uploaded
+    # must not pass.
+    records = published_records()
     left = stale_files(heads, records)
     if left:
-        raise SystemExit(f"{len(left)} files have no conversion or checksum of the version Planet serves "
-                         f"now, e.g. {left[0]}: run tools/measure_hdf5.py, convert_all.py and "
-                         "checksum_upstream.py first")
+        raise SystemExit(f"{len(left)} files have no published conversion or checksum of the version Planet "
+                         f"serves now, e.g. {left[0]}: run tools/measure_hdf5.py, convert_all.py, "
+                         "checksum_upstream.py and upload_zarr.py --confirm --manifests first")
     remote = remote_state() or {}
     old = remote.get("collections", {})
     stamp_now = now()

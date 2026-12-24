@@ -26,6 +26,7 @@ import pathlib
 import re
 import shutil
 import sys
+import uuid
 import warnings
 
 import h5py
@@ -249,6 +250,7 @@ def main(argv=None):
     p.add_argument("--item", required=True)
     p.add_argument("--asset", required=True)
     p.add_argument("--href", required=True)
+    p.add_argument("--source-etag", help="ETag of the HDF5 file, recorded in the store's attributes")
     a = p.parse_args(argv)
     # A trailing slash would put the temporary store inside the destination, and only a
     # Zarr store (or nothing) may be replaced.
@@ -260,7 +262,13 @@ def main(argv=None):
         if os.path.lexists(path) and not is_zarr_store(path):
             raise SystemExit(f"{path} exists and is not a Zarr v3 store: not replacing it")
     ds, enc, meta = build(a.src, a.item, a.asset, a.href)
-    shutil.rmtree(tmp, ignore_errors=True)
+    # Which file version this store came from, and an id of this conversion: two stores are
+    # the same store only if their root metadata match, which tools/upload_zarr.py relies on.
+    if a.source_etag:
+        ds.attrs["source_etag"] = a.source_etag
+    ds.attrs["conversion_id"] = str(uuid.uuid4())
+    if os.path.lexists(tmp):
+        shutil.rmtree(tmp)
     warnings.filterwarnings("ignore", message="Consolidated metadata")
     ds.to_zarr(tmp, mode="w", zarr_format=3, encoding=enc, consolidated=True)
     # cheap guard: shapes and a spot value survive the round trip
@@ -274,7 +282,8 @@ def main(argv=None):
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     from pyramid import add_pyramid
     meta["levels"] = add_pyramid(tmp)
-    shutil.rmtree(a.dst, ignore_errors=True)
+    if os.path.lexists(a.dst):
+        shutil.rmtree(a.dst)  # raises if it cannot remove all of it, so nothing is mixed
     shutil.move(tmp, a.dst)
     files = [p for p in pathlib.Path(a.dst).rglob("*") if p.is_file()]
     meta.update({"dst": a.dst, "cube": cube, "shape": [nb, ny, nx], "objects": len(files),

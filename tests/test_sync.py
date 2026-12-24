@@ -247,6 +247,10 @@ def test_state_transitions():
     check(touched.get(pid) == {"i1", "i2", "i3"}, f"touched: edited, replaced and added items, got {touched}")
     upd = sync.item_updated(state["collections"][pid], hashes2[pid], {"i1"}, "T1", "T00")
     check(upd == {"i1": "T1", "i2": "T0", "i3": "T0"}, f"item_updated: touched now, others kept, got {upd}")
+    due, touched = {}, {}
+    sync.carry_over({"pending_due": {pid: ["i1", "gone"], "not-listed": ["x"]}}, due, touched, hashes)
+    check(pid in due and touched.get(pid) == {"i1"} and "not-listed" not in due,
+          "carry_over: an unfinished run's collections and surviving items are taken up again")
     upd = sync.item_updated(None, {"a": "1"}, set(), "T1", "T00")
     check(upd == {"a": "T00"}, "item_updated: a collection with no record starts at the default")
 
