@@ -136,7 +136,7 @@ def download(href, h5, expected=None):
 
 def job(row, rel, cid):
     item, key, href = row["item"], row["asset"], row["href"]
-    h5 = SCRATCH / "h5" / href.rsplit("/", 1)[1]
+    h5 = SCRATCH / "h5" / f"{cid}-{href.rsplit('/', 1)[1]}"  # this conversion's own download
     dst = SCRATCH / "zarr" / rel
     dst.parent.mkdir(parents=True, exist_ok=True)
     h5.parent.mkdir(parents=True, exist_ok=True)

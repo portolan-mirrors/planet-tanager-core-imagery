@@ -146,17 +146,21 @@ def main():
         for r in map(json.loads, DONE.read_text().splitlines()):
             done[r["rel"]] = r
     if a.finish:
+        # The bucket's rows too: a newer revision published from another checkout wins.
+        from upload_zarr import fetch_public
+        bucket = latest(fetch_public(load_config(), "zarr_manifest.jsonl"), "rel")
         missing = sorted(rel for rel, r in rows.items() if rel not in done and not r.get("levels"))
         if missing:
             raise SystemExit(f"{len(missing)} stores have no pyramid yet, e.g. {missing[0]}")
         for rel, d in done.items():  # the last record of a store wins (a repair follows the first)
-            if rows[rel].get("levels") and d.get("at", "") <= stamp(rows[rel])[1]:
+            newest = max(stamp(rows[rel])[1], stamp(bucket.get(rel, {}))[1])
+            if rows[rel].get("levels") and d.get("at", "") <= newest:
                 # Finished already, and the row is newer than this record (a later migration,
                 # such as tools/fix_fill_values.py, changed its sizes): keep the row.
                 continue
             if (rows[rel]["objects"], rows[rel]["bytes"], rows[rel].get("levels")) != (d["objects"], d["bytes"], d["levels"]):
                 # revised: the merge on publish (tools/upload_zarr.py) prefers this row to the bucket's
-                rows[rel].update(objects=d["objects"], bytes=d["bytes"], levels=d["levels"], revised=now())
+                rows[rel].update(objects=d["objects"], bytes=d["bytes"], levels=d["levels"], revised=d.get("at") or now())
         MANIFEST.write_text("".join(json.dumps(r) + "\n" for r in rows.values()))
         print(f"manifest updated for {len(done)} stores")
         return 0

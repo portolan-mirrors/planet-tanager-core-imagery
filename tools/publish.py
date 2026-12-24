@@ -340,6 +340,12 @@ def remote_index(
         return {}
 
 
+def is_item_json(key: str) -> bool:
+    """An item document: <collection>/<scene>/<scene>.json."""
+    parts = key.split("/")
+    return len(parts) >= 3 and parts[-1] == f"{parts[-2]}.json"
+
+
 def upload_all(session, bucket: str, uploads: list[Upload], config: dict[str, str] | None = None) -> list[str]:
     """Upload every object on a bounded pool. Returns the keys that failed.
 
@@ -467,7 +473,16 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 - stop before any upload
         sys.exit(f"cannot build an AWS session: {exc}")
 
-    failed = upload_all(session, bucket, changed, config)
+    # Item JSON goes last, and only once everything else is in: tools/sync.py takes a
+    # published item that matches the records as proof that its collection's indexes
+    # (items.parquet, footprints.pmtiles) were published with it.
+    items = [u for u in changed if is_item_json(u.key)]
+    rest = [u for u in changed if not is_item_json(u.key)]
+    failed = upload_all(session, bucket, rest, config)
+    if not failed:
+        failed = upload_all(session, bucket, items, config)
+    elif items:
+        print(f"  holding back {len(items)} item JSON file(s) until the rest uploads", file=sys.stderr)
     if failed:
         print(f"\n{len(failed)} of {len(changed)} file(s) failed:",
               file=sys.stderr)

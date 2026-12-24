@@ -251,10 +251,11 @@ def test_state_transitions():
     upd = sync.item_updated(state["collections"][pid], hashes2[pid], {"i1"}, "T1", "T00")
     check(upd == {"i1": "T1", "i2": "T0", "i3": "T0"}, f"item_updated: touched now, others kept, got {upd}")
     src = {"assets": {"h": {"href": "H", "type": "application/x-hdf5"}, "v": {"href": "V", "type": "image/tiff"}}}
-    man = {"H": {"rel": "data/s/new.zarr"}}
-    sums = {"H": {"checksum": "c1"}, "V": {"checksum": "c2"}}
-    good = {"assets": {"z": {"href": f"{sync.PUB}/data/s/new.zarr"}, "h": {"href": "H", "file:checksum": "c1"},
-                       "v": {"href": "V", "file:checksum": "c2"}}}
+    man = {"H": {"rel": "data/s/new.zarr", "bytes": 7}}
+    sums = {"H": {"checksum": "c1", "size": 1}, "V": {"checksum": "c2", "size": 2}}
+    good = {"assets": {"z": {"href": f"{sync.PUB}/data/s/new.zarr", "file:size": 7},
+                       "h": {"href": "H", "file:checksum": "c1", "file:size": 1},
+                       "v": {"href": "V", "file:checksum": "c2", "file:size": 2}}}
     check(not sync.item_lags(src, good, man, sums), "item_lags: an item linking the current records is current")
     old = json.loads(json.dumps(good))
     old["assets"]["z"]["href"] = f"{sync.PUB}/data/s/old.zarr"
@@ -263,6 +264,9 @@ def test_state_transitions():
     old["assets"]["v"]["file:checksum"] = "c0"
     check(sync.item_lags(src, old, man, sums), "item_lags: an item with an older checksum lags")
     check(sync.item_lags(src, None, man, sums), "item_lags: an unpublished item lags")
+    old = json.loads(json.dumps(good))
+    old["assets"]["z"]["file:size"] = 6
+    check(sync.item_lags(src, old, man, sums), "item_lags: an item with an older store size lags")
     due, touched = {}, {}
     sync.carry_over({"pending_due": {pid: ["i1", "gone"], "not-listed": ["x"]}}, due, touched, hashes)
     check(pid in due and touched.get(pid) == {"i1"} and "not-listed" not in due,

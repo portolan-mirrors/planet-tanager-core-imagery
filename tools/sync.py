@@ -251,9 +251,12 @@ def item_lags(src_item, published, man, sums):
     pub = {a["href"]: a for a in published.get("assets", {}).values()}
     for a in src_item.get("assets", {}).values():
         h = a["href"]
-        if a.get("type") == "application/x-hdf5" and h in man and f"{PUB}/{man[h]['rel']}" not in pub:
-            return True
-        if h in sums and pub.get(h, {}).get("file:checksum") != sums[h]["checksum"]:
+        if a.get("type") == "application/x-hdf5" and h in man:
+            z = pub.get(f"{PUB}/{man[h]['rel']}")
+            if z is None or z.get("file:size") != man[h]["bytes"]:
+                return True
+        if h in sums and (pub.get(h, {}).get("file:checksum"), pub.get(h, {}).get("file:size")) != \
+                (sums[h]["checksum"], sums[h]["size"]):
             return True
     return False
 
@@ -450,8 +453,9 @@ def cmd_init(a):
     # must not pass.
     records = published_records()
     # build_catalog.py reads this checkout's records: they must choose what the bucket's do.
-    for name, mine, theirs, fields in (("Zarr manifest", local_records()[0], records[0], ("rel", "source_etag")),
-                                       ("checksums", local_records()[1], records[1], ("checksum", "etag"))):
+    for name, mine, theirs, fields in (("Zarr manifest", local_records()[0], records[0],
+                                        ("rel", "source_etag", "objects", "bytes", "levels")),
+                                       ("checksums", local_records()[1], records[1], ("checksum", "etag", "size"))):
         a_, b_ = latest(mine, "href"), latest(theirs, "href")
         diff_ = sorted(h for h in set(a_) | set(b_)
                        if h not in a_ or h not in b_ or any(a_[h].get(f) != b_[h].get(f) for f in fields))
