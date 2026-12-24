@@ -8,7 +8,7 @@
   ],
   "id": "coastal-water-bodies",
   "title": "Tanager-1 Coastal and Water Bodies",
-  "description": "Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Coastal and Water Bodies applications. This collection mirrors Planet's [Coastal and Water Bodies](https://www.planet.com/data/stac/browser/tanager-core-imagery/coastal-water-bodies/collection.json) collection: 43 scenes, each with its radiance and surface reflectance HDF5 cubes converted to Zarr v3 and its COGs linked in place. The [README](README.md) describes the scenes and the [AGENTS.md](AGENTS.md) shows how to read them.\n\nLicense: CC BY 4.0. Attribution required: \"Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved\", where [YEAR] is the year of capture. The Zarr stores are adapted material: preface the attribution with \"Adapted from\".",
+  "description": "Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Coastal and Water Bodies applications. This collection mirrors Planet's [Coastal and Water Bodies](https://www.planet.com/data/stac/browser/tanager-core-imagery/coastal-water-bodies/collection.json) collection: 43 scenes, each with the radiance and (where Planet published it) surface reflectance HDF5 cubes converted to Zarr v3, and its COGs linked in place. The [README](README.md) describes the scenes and the [AGENTS.md](AGENTS.md) shows how to read them.\n\nLicense: CC BY 4.0. Attribution required: \"Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved\", where [YEAR] is the year of capture. The Zarr stores are adapted material: preface the attribution with \"Adapted from\".",
   "keywords": [
     "Planet",
     "Tanager-1",
@@ -19,7 +19,7 @@
     "zarr"
   ],
   "license": "CC-BY-4.0",
-  "attribution": "Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved",
+  "attribution": "Tanager STAC Data, available at www.planet.com/data/stac © 2025 Planet Labs PBC. All Rights Reserved",
   "providers": [
     {
       "name": "Planet Labs PBC",
@@ -190,8 +190,8 @@
       ],
       "title": "stac-geoparquet index of this collection's items",
       "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href.",
-      "file:size": 203671,
-      "file:checksum": "1220457b4252ad270d92b96b2afadb504e622ab3d5159241dd0b6c2fbce17d05cedb"
+      "file:size": 206175,
+      "file:checksum": "1220c79070e735d17237f7519f94acc9104f5413941a7b50235c4423b937b2c8a70f"
     },
     "overview": {
       "href": "./overview.tif",
@@ -215,8 +215,8 @@
       ],
       "title": "Scenes by Planet cloud cover (%)",
       "description": "Scene footprints coloured by Planet's cloud_percent, in whichever of the bands under 5, 5 to 20 and 20 and over hold scenes.",
-      "file:size": 1447,
-      "file:checksum": "1220ee83dffd7149e876ea4718d86e40f79f1c2522d2e1c4131803c1eb5275213bb3"
+      "file:size": 1512,
+      "file:checksum": "1220a3cc9a0ef41ecfbc5220deee825d217602db15858cc03310f2bbca34ac3c7eab"
     },
     "style-mode": {
       "href": "./styles/mode.json",
@@ -226,8 +226,8 @@
       ],
       "title": "Scenes by imaging sensitivity mode",
       "description": "Scene footprints coloured by Planet's collection_mode (imaging sensitivity mode).",
-      "file:size": 1535,
-      "file:checksum": "1220674332c508e9ddce6d9e0a4d8c1a8f86162d70364d17856f9ed2cd98b511f50f"
+      "file:size": 1600,
+      "file:checksum": "12203028b4246d75202ef2d6863ab97d7e8aeabaeeba021b5f60deced9f56be02f9c"
     },
     "style-month": {
       "href": "./styles/month.json",
@@ -238,8 +238,8 @@
       ],
       "title": "Scenes by acquisition month",
       "description": "Scene footprints, and their centres at small scales, coloured by acquisition month (step legend).",
-      "file:size": 1522,
-      "file:checksum": "12205648e5b6b8eaa7404d670ba8102629b05077161aae602d09af52f7bc995cd252"
+      "file:size": 1587,
+      "file:checksum": "122077fe0e301f9afdc4649745adff98ca95ef6125a8d022f1e83fbe38522709bd0f"
     },
     "thumbnail": {
       "href": "./thumbnail.png",

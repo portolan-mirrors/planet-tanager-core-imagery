@@ -4,7 +4,7 @@
 
 Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Snow and Ice applications. This collection mirrors Planet's [Snow and Ice](https://www.planet.com/data/stac/browser/tanager-core-imagery/snow-ice/collection.json) collection from its open [Tanager Core Imagery](https://www.planet.com/data/stac/browser/tanager-core-imagery/catalog.json) release. 
 
-It holds 7 scenes acquired from 2025-04-11 to 2025-06-06. Planet also files some of them in other themes: 5 with [Tanager-1 Coastal and Water Bodies](../coastal-water-bodies/README.md), 2 with [Tanager-1 Natural Lands](../natural-lands/README.md). Their Zarr stores, 28 of them and 20.4 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 7 standard sensitivity.
+It holds 7 scenes acquired from 2025-04-11 to 2025-06-06. Planet also files some of them in other themes: 5 with [Tanager-1 Coastal and Water Bodies](../coastal-water-bodies/README.md), 2 with [Tanager-1 Natural Lands](../natural-lands/README.md). Their Zarr stores, 28 of them and 25.2 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 7 standard sensitivity.
 
 ## Scenes
 

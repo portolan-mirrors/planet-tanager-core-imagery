@@ -4,7 +4,7 @@
 
 Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Fire applications. This collection mirrors Planet's [Fire](https://www.planet.com/data/stac/browser/tanager-core-imagery/fire/collection.json) collection from its open [Tanager Core Imagery](https://www.planet.com/data/stac/browser/tanager-core-imagery/catalog.json) release. 
 
-It holds 11 scenes acquired from 2024-12-15 to 2025-09-20. Planet also files some of them in other themes: 10 with [Tanager-1 Natural Lands](../natural-lands/README.md), 1 with [Tanager-1 Urban](../urban/README.md). Their Zarr stores, 44 of them and 38.1 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 7 standard sensitivity, 4 maximum sensitivity.
+It holds 11 scenes acquired from 2024-12-15 to 2025-09-20. Planet also files some of them in other themes: 10 with [Tanager-1 Natural Lands](../natural-lands/README.md), 1 with [Tanager-1 Urban](../urban/README.md). Their Zarr stores, 44 of them and 47.0 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 7 standard sensitivity, 4 maximum sensitivity.
 
 ## Scenes
 

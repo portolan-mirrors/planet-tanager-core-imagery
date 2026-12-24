@@ -8,7 +8,7 @@
   ],
   "id": "rocx2025",
   "title": "Tanager-1 ROCX 2025",
-  "description": "Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for ROCX 2025 applications. This collection mirrors Planet's [ROCX 2025](https://www.planet.com/data/stac/browser/tanager-core-imagery/ROCX2025/collection.json) collection: 16 scenes, each with its radiance and surface reflectance HDF5 cubes converted to Zarr v3 and its COGs linked in place. The [README](README.md) describes the scenes and the [AGENTS.md](AGENTS.md) shows how to read them.\n\nLicense: CC BY 4.0. Attribution required: \"Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved\", where [YEAR] is the year of capture. The Zarr stores are adapted material: preface the attribution with \"Adapted from\".",
+  "description": "Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for ROCX 2025 applications. This collection mirrors Planet's [ROCX 2025](https://www.planet.com/data/stac/browser/tanager-core-imagery/ROCX2025/collection.json) collection: 16 scenes, each with the radiance and (where Planet published it) surface reflectance HDF5 cubes converted to Zarr v3, and its COGs linked in place. The [README](README.md) describes the scenes and the [AGENTS.md](AGENTS.md) shows how to read them.\n\nLicense: CC BY 4.0. Attribution required: \"Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved\", where [YEAR] is the year of capture. The Zarr stores are adapted material: preface the attribution with \"Adapted from\".",
   "keywords": [
     "Planet",
     "ROCX2025",
@@ -19,7 +19,7 @@
     "zarr"
   ],
   "license": "CC-BY-4.0",
-  "attribution": "Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved",
+  "attribution": "Tanager STAC Data, available at www.planet.com/data/stac © 2025 Planet Labs PBC. All Rights Reserved",
   "providers": [
     {
       "name": "Planet Labs PBC",
@@ -189,8 +189,8 @@
       ],
       "title": "stac-geoparquet index of this collection's items",
       "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href.",
-      "file:size": 169930,
-      "file:checksum": "12203b962edc31ccc535a9f80fa9cf2dc0e09cf3509f78f6153159b8d1e5a00bb2eb"
+      "file:size": 171403,
+      "file:checksum": "1220cee9619352dd5bf6a566f70f133373842434366d3e6d4b84435fe067bd57de92"
     },
     "overview": {
       "href": "./overview.tif",
@@ -214,8 +214,8 @@
       ],
       "title": "Scenes by Planet cloud cover (%)",
       "description": "Scene footprints coloured by Planet's cloud_percent, in whichever of the bands under 5, 5 to 20 and 20 and over hold scenes.",
-      "file:size": 1377,
-      "file:checksum": "12208a32b01baa2086416f7eee0ca6fc35be2b54b73e828ee5454cc659b330917bc2"
+      "file:size": 1442,
+      "file:checksum": "122021f5f6047d3e55ba333a52fb10b7d94615982203641ae95353b0e1626726082e"
     },
     "style-month": {
       "href": "./styles/month.json",
@@ -226,8 +226,8 @@
       ],
       "title": "Scenes by acquisition month",
       "description": "Scene footprints, and their centres at small scales, coloured by acquisition month (step legend).",
-      "file:size": 1522,
-      "file:checksum": "12207869b4f421adbc750c5667528c0a9ede29d81a262b7c46a0bd66e7a79b3849a0"
+      "file:size": 1587,
+      "file:checksum": "122043d68b4313e1e731f4f7902b581baba4bd6ba9cc27b8d7311382f2b472dcfd5f"
     },
     "thumbnail": {
       "href": "./thumbnail.png",

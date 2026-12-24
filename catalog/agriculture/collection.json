@@ -8,7 +8,7 @@
   ],
   "id": "agriculture",
   "title": "Tanager-1 Agriculture",
-  "description": "Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Agriculture applications. This collection mirrors Planet's [Agriculture](https://www.planet.com/data/stac/browser/tanager-core-imagery/agriculture/collection.json) collection: 44 scenes, each with its radiance and surface reflectance HDF5 cubes converted to Zarr v3 and its COGs linked in place. The [README](README.md) describes the scenes and the [AGENTS.md](AGENTS.md) shows how to read them.\n\nLicense: CC BY 4.0. Attribution required: \"Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved\", where [YEAR] is the year of capture. The Zarr stores are adapted material: preface the attribution with \"Adapted from\".",
+  "description": "Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Agriculture applications. This collection mirrors Planet's [Agriculture](https://www.planet.com/data/stac/browser/tanager-core-imagery/agriculture/collection.json) collection: 44 scenes, each with the radiance and (where Planet published it) surface reflectance HDF5 cubes converted to Zarr v3, and its COGs linked in place. The [README](README.md) describes the scenes and the [AGENTS.md](AGENTS.md) shows how to read them.\n\nLicense: CC BY 4.0. Attribution required: \"Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved\", where [YEAR] is the year of capture. The Zarr stores are adapted material: preface the attribution with \"Adapted from\".",
   "keywords": [
     "Planet",
     "Tanager-1",
@@ -19,7 +19,7 @@
     "zarr"
   ],
   "license": "CC-BY-4.0",
-  "attribution": "Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved",
+  "attribution": "Tanager STAC Data, available at www.planet.com/data/stac © 2025 Planet Labs PBC. All Rights Reserved",
   "providers": [
     {
       "name": "Planet Labs PBC",
@@ -213,8 +213,8 @@
       ],
       "title": "stac-geoparquet index of this collection's items",
       "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href.",
-      "file:size": 219263,
-      "file:checksum": "1220674e0d9f328152f54a078c44fe1bcfeb9d4d97ab51f38f677d1fd5eb461365d4"
+      "file:size": 221588,
+      "file:checksum": "12205dfdd561a53a2e7a6177204e3a71141654da2cc2f842befa797443af3c3e36bc"
     },
     "overview": {
       "href": "./overview.tif",
@@ -238,8 +238,8 @@
       ],
       "title": "Scenes by Planet cloud cover (%)",
       "description": "Scene footprints coloured by Planet's cloud_percent, in whichever of the bands under 5, 5 to 20 and 20 and over hold scenes.",
-      "file:size": 1377,
-      "file:checksum": "12208a32b01baa2086416f7eee0ca6fc35be2b54b73e828ee5454cc659b330917bc2"
+      "file:size": 1442,
+      "file:checksum": "122021f5f6047d3e55ba333a52fb10b7d94615982203641ae95353b0e1626726082e"
     },
     "style-mode": {
       "href": "./styles/mode.json",
@@ -249,8 +249,8 @@
       ],
       "title": "Scenes by imaging sensitivity mode",
       "description": "Scene footprints coloured by Planet's collection_mode (imaging sensitivity mode).",
-      "file:size": 1535,
-      "file:checksum": "1220674332c508e9ddce6d9e0a4d8c1a8f86162d70364d17856f9ed2cd98b511f50f"
+      "file:size": 1600,
+      "file:checksum": "12203028b4246d75202ef2d6863ab97d7e8aeabaeeba021b5f60deced9f56be02f9c"
     },
     "style-month": {
       "href": "./styles/month.json",
@@ -261,8 +261,8 @@
       ],
       "title": "Scenes by acquisition month",
       "description": "Scene footprints, and their centres at small scales, coloured by acquisition month (step legend).",
-      "file:size": 1522,
-      "file:checksum": "12206ce663f7250d82a469fcdf765bd85ce32abc83825ef2a5b0d9e51489e29e21af"
+      "file:size": 1587,
+      "file:checksum": "12207f037dac316bfd7333ec370c7677faa5e94cd893b86d86e241d1a469c6c398bb"
     },
     "style-quality": {
       "href": "./styles/quality.json",
@@ -272,8 +272,8 @@
       ],
       "title": "Scenes by Planet quality category",
       "description": "Scene footprints coloured by Planet's quality_category (standard or test).",
-      "file:size": 1482,
-      "file:checksum": "1220955cc029925f99f77d8b573a63876196ff01526ea3ccca71fb2bd5ca6eb39063"
+      "file:size": 1547,
+      "file:checksum": "12203c8fb2a4b8bfb40c09935d98b32fb8a486b55beeed7f0be876a31e70d22ca2ad"
     },
     "thumbnail": {
       "href": "./thumbnail.png",

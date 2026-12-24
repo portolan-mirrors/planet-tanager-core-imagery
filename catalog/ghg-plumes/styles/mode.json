@@ -7,7 +7,7 @@
       "url": "pmtiles://../footprints.pmtiles",
       "minzoom": 0,
       "maxzoom": 12,
-      "attribution": "Tanager STAC Data \u00a9 Planet Labs PBC"
+      "attribution": "Tanager STAC Data, available at www.planet.com/data/stac \u00a9 2024-2025 Planet Labs PBC. All Rights Reserved"
     }
   },
   "layers": [

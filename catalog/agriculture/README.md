@@ -4,7 +4,7 @@
 
 Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Agriculture applications. This collection mirrors Planet's [Agriculture](https://www.planet.com/data/stac/browser/tanager-core-imagery/agriculture/collection.json) collection from its open [Tanager Core Imagery](https://www.planet.com/data/stac/browser/tanager-core-imagery/catalog.json) release. 
 
-It holds 44 scenes acquired from 2025-01-14 to 2025-09-29. Planet also files some of them in other themes: 18 with [Tanager-1 Natural Lands](../natural-lands/README.md), 12 with [Tanager-1 Urban](../urban/README.md), 7 with [Tanager-1 Coastal and Water Bodies](../coastal-water-bodies/README.md), 2 with [Tanager-1 Energy and Mining](../energy-mining/README.md), 1 with [Tanager-1 GHGs and Other Gases](../ghg-plumes/README.md). Their Zarr stores, 176 of them and 126.5 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 41 standard sensitivity, 3 maximum sensitivity.
+It holds 44 scenes acquired from 2025-01-14 to 2025-09-29. Planet also files some of them in other themes: 18 with [Tanager-1 Natural Lands](../natural-lands/README.md), 12 with [Tanager-1 Urban](../urban/README.md), 7 with [Tanager-1 Coastal and Water Bodies](../coastal-water-bodies/README.md), 2 with [Tanager-1 Energy and Mining](../energy-mining/README.md), 1 with [Tanager-1 GHGs and Other Gases](../ghg-plumes/README.md). Their Zarr stores, 176 of them and 155.5 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 41 standard sensitivity, 3 maximum sensitivity.
 
 ## Scenes
 
