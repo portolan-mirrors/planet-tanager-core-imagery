@@ -36,7 +36,8 @@ Needs, besides `requirements.txt`: GDAL (`gdalwarp`, `gdal_translate`), tippecan
 
 ```bash
 set -euo pipefail  # each step needs the previous one; a failed gate must stop the publish
-uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt
+uv venv .venv
+uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python tools/crawl_source.py         # Planet's STAC into work/source/
 .venv/bin/python tools/measure_hdf5.py         # HDF5 sizes into work/hdf5_sizes.csv
 .venv/bin/python tools/convert_all.py          # HDF5 to Zarr in $TANAGER_SCRATCH, about 2.5 h

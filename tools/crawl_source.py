@@ -11,11 +11,13 @@ Usage: crawl_source.py
 import concurrent.futures as cf
 import json
 import pathlib
+import re
 import shutil
 import sys
 import urllib.request
 from urllib.parse import urljoin
 
+SCENE_ID = re.compile(r"^\d{8}_\d{6}_\d{2}_[0-9a-f]{4}$")
 ROOT_URL = "https://www.planet.com/data/stac/tanager-core-imagery/catalog.json"
 DEST = pathlib.Path(__file__).resolve().parent.parent / "work" / "source"
 OUT = DEST.with_name("source.new")
@@ -43,6 +45,8 @@ def main():
             continue
         curl = urljoin(ROOT_URL, link["href"])
         col = get(curl)
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", str(col.get("id", ""))):
+            raise SystemExit(f"unexpected collection id {col.get('id')!r} at {curl}")
         d = OUT / col["id"]
         d.mkdir(exist_ok=True)
         (d / "collection.json").write_text(json.dumps(col, indent=1))
@@ -54,6 +58,9 @@ def main():
     def fetch(job):
         cid, url = job
         it = get(url)
+        # The id becomes a file name: accept only Planet's scene id pattern.
+        if not SCENE_ID.match(str(it.get("id", ""))):
+            raise SystemExit(f"unexpected item id {it.get('id')!r} at {url}")
         it["_source_href"] = url
         (OUT / cid / f"{it['id']}.json").write_text(json.dumps(it, indent=1))
 
