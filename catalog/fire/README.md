@@ -37,10 +37,10 @@ import xarray as xr
 
 ds = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20241215_185916_33_4001/20241215_185916_33_4001_ortho_sr.zarr")
 px = ds.surface_reflectance.sel(x=341205, y=3765105, method="nearest").compute()
-print(px.sizes["wavelength"], int(px.notnull().sum()) > 0)
+print(px.sizes["wavelength"])
 ```
 
-It prints `426 True`: one value per band, and the pixel has data.
+It prints `426`, one value per band. Values outside the scene's footprint are NaN.
 
 A band map of the same scene from its 4x overview level (2x, 4x and 8x levels are in every store; the [catalog agent guide](../AGENTS.md#overviews) describes them):
 

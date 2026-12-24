@@ -172,7 +172,7 @@ spectrum = ds.surface_reflectance.sel(x=622665, y=3907005, method="nearest").com
 print(spectrum.sel(wavelength=[450, 550, 860, 1650, 2200], method="nearest").values.round(3))
 ```
 
-The point is in UTM zone 37N (EPSG:32637), in the scene near Deir ez-Zor, Syria, in [GHGs and Other Gases](ghg-plumes/README.md). The query prints `[0.135 0.241 0.371 0.419 0.368]`.
+The point is in UTM zone 37N (EPSG:32637), in the scene near Deir ez-Zor, Syria{', in [GHGs and Other Gases](ghg-plumes/README.md)' if QUICK in allz else ', which Planet no longer lists; its store stays published'}. The query prints `[0.135 0.241 0.371 0.419 0.368]`.
 
 Every store also has an overview pyramid of its main cube, in groups `overview_2x`, `overview_4x` and `overview_8x` (averages over 2x2, 4x4 and 8x8 pixels, fill value skipped, `wavelength` and `fwhm` on every level), declared in the root `multiscales` attribute. A band map from the 4x level:
 
@@ -210,7 +210,7 @@ This catalog is a mirror, not Planet's publication. It is rebuilt from Planet's 
 - {sum(1 for _, items, _p in cols.values() for i in items if i['properties']['quality_category'] == 'test')} of the {n_items} items have `quality_category` `test`. Planet's [TanagerScene page](https://docs.planet.com/data/imagery/tanager/item-types/tanagerscene/) says an image is "test" quality when it fails one of "sun altitude greater than or equal to 10 degrees, off nadir view angle less than 20 degrees, and saturated pixels fewer than 20%".
 - Planet's methane quicklook (`ortho_ql_ch4`) is, in its own asset description, "not quantitative".
 - The basic stores are not on a map grid. Their pixel positions come from the latitude and longitude arrays, so a reader cannot select a pixel by coordinate with `sel` alone. The [agent guide](AGENTS.md) shows how.
-- The Zarr stores follow most of Portolan's draft [Zarr profile](https://github.com/portolan-sdi/portolan-spec/blob/main/specs/incubating/zarr.md), but not all of it. Their full-resolution inner chunks are 64 pixels on a side, below the profile's suggested 256, to keep a pixel spectrum to a 3 MB read; the overview levels use chunks of 256, or the whole level side where a level is smaller. The profile counts the coarsest level's chunks over the spatial extent; with one band per chunk, each 8x level is one or two chunks per band. The profile is incubating and is not part of Portolan conformance yet.
+- The Zarr stores follow most of Portolan's draft [Zarr profile](https://github.com/portolan-sdi/portolan-spec/blob/main/specs/incubating/zarr.md), but not all of it. Their full-resolution inner chunks are 64 pixels on a side, below the profile's suggested 256, to keep a pixel spectrum to a read of a few megabytes; the overview levels use chunks of 256, or the whole level side where a level is smaller. The profile counts the coarsest level's chunks over the spatial extent; with one band per chunk, each 8x level is one or two chunks per band. The profile is incubating and is not part of Portolan conformance yet.
 - Planet's scene footprints are its own. This mirror did not recompute them from the valid pixels.
 
 ## Contact
@@ -294,10 +294,10 @@ import xarray as xr
 
 ds = xr.open_zarr("{za['href']}")
 px = ds.{var}.sel(x={cx:.0f}, y={cy:.0f}, method="nearest").compute()
-print(px.sizes["wavelength"], int(px.notnull().sum()) > 0)
+print(px.sizes["wavelength"])
 ```
 
-It prints `{n_bands(za)} True`: one value per band, and the pixel has data.
+It prints `{n_bands(za)}`, one value per band. Values outside the scene's footprint are NaN.
 
 A band map of the same scene from its 4x overview level (2x, 4x and 8x levels are in every store; the [catalog agent guide](../AGENTS.md#overviews) describes them):
 
