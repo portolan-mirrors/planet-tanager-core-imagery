@@ -224,11 +224,9 @@ def aws_session(config: dict[str, str]):
     import boto3
 
     # In CI there is no named profile: credentials arrive as environment
-    # variables. Honour the configured profile only when it exists locally.
-    import os
+    # variables, and the workflow clears the profile with PUBLISH_PROFILE="".
+    # Exported keys alone do not drop it, so a local run keeps its endpoint.
     profile = config.get("profile") or None
-    if os.environ.get("AWS_ACCESS_KEY_ID"):
-        profile = None
     return boto3.Session(
         profile_name=profile,
         region_name=config.get("region") or None,
@@ -307,7 +305,14 @@ def is_transient(exc) -> bool:
     """Worth another attempt: a gateway status, or a lost connection."""
     if status_of(exc) in RETRY_STATUS:
         return True
-    return any(t.__name__ in RETRY_EXCEPTIONS for t in type(exc).__mro__)
+    names = {t.__name__ for t in type(exc).__mro__}
+    if "SSLError" in names:  # a certificate that fails now fails on every retry
+        return False
+    # boto3's S3Transfer wraps a ClientError in S3UploadFailedError, which carries the
+    # status only in its message ("... (524) when calling the UploadPart operation").
+    if "S3UploadFailedError" in names:
+        return any(f"({code})" in str(exc) for code in RETRY_STATUS)
+    return bool(names & RETRY_EXCEPTIONS)
 
 
 def remote_index(

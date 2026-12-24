@@ -32,12 +32,17 @@ def load():
     for pid, cc in CFG["collections"].items():
         cid = cc.get("id", pid)
         if not (CAT / cid / "collection.json").exists():
-            print(f"warning: {cid} has not been built", file=sys.stderr)
-            continue
+            raise SystemExit(f"{cid} has not been built: run tools/build_catalog.py first")
         col = json.loads((CAT / cid / "collection.json").read_text())
         items = [json.loads((CAT / cid / link["href"]).read_text()) for link in col["links"] if link["rel"] == "item"]
         cols[cid] = (col, items, pid)
     return cols
+
+
+def plain(text):
+    """Planet-supplied text, made inert in Markdown: no backticks (so no code block that
+    tests/test_queries.py would run), no table-breaking pipes, one line."""
+    return " ".join(str(text).replace("`", "'").replace("|", "/").split())
 
 
 def gb(n):
@@ -158,7 +163,7 @@ spectrum = ds.surface_reflectance.sel(x=622665, y=3907005, method="nearest").com
 print(spectrum.sel(wavelength=[450, 550, 860, 1650, 2200], method="nearest").values.round(3))
 ```
 
-The point is in UTM zone 37N (EPSG:32637), in the scene near Deir ez-Zor, Syria, in [GHGs and Other Gases](GHG-plumes/README.md). The query prints `[0.135 0.241 0.371 0.419 0.368]`.
+The point is in UTM zone 37N (EPSG:32637), in the scene near Deir ez-Zor, Syria, in [GHGs and Other Gases](ghg-plumes/README.md). The query prints `[0.135 0.241 0.371 0.419 0.368]`.
 
 ## Collections
 
@@ -202,17 +207,20 @@ def collection_readme(cid, col, items, cols, pid):
         n = sum(1 for i in items if i["id"] in ids)
         if n:
             others[ocid] = n
-    shared = ", ".join(f"{n} with [{cols[o][0]['title']}](../{o}/README.md)" for o, n in others.most_common()) or "none"
+    shared = ("Planet also files some of them in other themes: "
+              + ", ".join(f"{n} with [{cols[o][0]['title']}](../{o}/README.md)" for o, n in others.most_common()) + "."
+              if others else "Planet files none of them in another theme.")
     rows = []
     for it in sorted(items, key=lambda i: i["properties"]["datetime"]):
         p = it["properties"]
-        rows.append(f"| `{it['id']}` | {p['datetime'][:10]} | {p.get('location_description', '')} | "
+        rows.append(f"| `{it['id']}` | {p['datetime'][:10]} | {plain(p.get('location_description', ''))} | "
                     f"{p['quality_category']} | {p['collection_mode'].replace('_', ' ')} | {p['cloud_percent']} |")
     modes = collections.Counter(i["properties"]["collection_mode"] for i in items)
     z = zarr_bytes(items)
     theme = cc.get("theme", "").strip()
-    first = sorted(items, key=lambda i: i["id"])[0]
-    za = first["assets"]["ortho_sr_zarr"]
+    first = next((i for i in sorted(items, key=lambda i: i["id"]) if "ortho_sr_zarr" in i["assets"]),
+                 sorted(items, key=lambda i: i["id"])[0])
+    za = first["assets"].get("ortho_sr_zarr") or first["assets"]["ortho_radiance_zarr"]
     t = za["proj:transform"]
     ny, nx = za["proj:shape"]
     cx, cy = t[2] + t[0] * (nx // 2 + 0.5), t[5] + t[4] * (ny // 2 + 0.5)
@@ -220,9 +228,9 @@ def collection_readme(cid, col, items, cols, pid):
 
 {nav(url)}
 
-{col['description'].split('. This collection mirrors')[0]}. This collection mirrors Planet's [{cc['title']}]({CFG['upstream_browser']}{pid}/collection.json) collection from its open [Tanager Core Imagery]({CFG['upstream_browser']}catalog.json) release. {theme}
+{plain(col['description'].split('. This collection mirrors')[0])}. This collection mirrors Planet's [{cc['title']}]({CFG['upstream_browser']}{pid}/collection.json) collection from its open [Tanager Core Imagery]({CFG['upstream_browser']}catalog.json) release. {theme}
 
-It holds {len(items)} scenes acquired from {min(i['properties']['datetime'] for i in items)[:10]} to {max(i['properties']['datetime'] for i in items)[:10]}. Planet also files some of them in other themes: {shared}. Their Zarr stores, {len(z)} of them and {gb(sum(z.values()))} in total, are shared with those collections. Imaging modes: {', '.join(f'{n} {m.replace("_", " ")}' for m, n in modes.most_common())}.
+It holds {len(items)} scenes acquired from {min(i['properties']['datetime'] for i in items)[:10]} to {max(i['properties']['datetime'] for i in items)[:10]}. {shared} Their Zarr stores, {len(z)} of them and {gb(sum(z.values()))} in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: {', '.join(f'{n} {m.replace("_", " ")}' for m, n in modes.most_common())}.
 
 ## Scenes
 
@@ -232,7 +240,7 @@ It holds {len(items)} scenes acquired from {min(i['properties']['datetime'] for 
 
 ## Assets of each scene
 
-Each item has four Zarr v3 stores converted by this mirror (`ortho_sr_zarr`, `ortho_radiance_zarr`, `basic_sr_zarr`, `basic_radiance_zarr`) and Planet's own files linked in place: the visual RGB COG, the usable data masks, the geolocation array, the thumbnail and the original HDF5 files. The [catalog README](../README.md) describes the stores, and the [agent guide](AGENTS.md) has queries for this collection.
+Each item has a Zarr v3 store, converted by this mirror, for each HDF5 file Planet published: `ortho_sr_zarr`, `ortho_radiance_zarr`, `basic_sr_zarr` and `basic_radiance_zarr` (a scene without surface reflectance has only the two radiance stores), and Planet's own files linked in place: the visual RGB COG, the usable data masks, the geolocation array, the thumbnail and the original HDF5 files. The [catalog README](../README.md) describes the stores, and the [agent guide](AGENTS.md) has queries for this collection.
 
 `items.parquet` indexes the items as [stac-geoparquet](https://github.com/stac-utils/stac-geoparquet), and `footprints.pmtiles` draws the scene footprints in the data browser.
 
@@ -305,7 +313,7 @@ def collection_agents(cid, col, items, cols, pid):
         q.append("- Planet published no surface reflectance for " + ", ".join(f"`{t}`" for t in no_sr)
                  + (", so these items have" if len(no_sr) > 1 else ", so its item has") + " only the radiance stores.")
     for iid, note in notes:
-        q.append(f"- Planet's note on `{iid}`: \"{note.strip()}\"")
+        q.append(f"- Planet's note on `{iid}`: \"{plain(note)}\"")
     if len(q) == 2:
         q.append("- Nothing beyond the catalog-wide quirks in the [catalog agent guide](../AGENTS.md#quirks).")
     lines += q + [""]

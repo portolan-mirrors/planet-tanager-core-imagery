@@ -19,12 +19,13 @@ for c in "${cols[@]}"; do
   framed=$(python3 "$SKILL/scripts/frame.py" --bbox "$bbox" --size 1024 --max-context 99 | python3 -c "import json,sys; print(json.load(sys.stdin)['bbox'])")
   echo "$c $framed"
   prev="$WORK/$c-previous.png"
-  [ -f "catalog/$c/thumbnail.png" ] && cp "catalog/$c/thumbnail.png" "$prev"
+  rm -f "$prev"
+  if [ -f "catalog/$c/thumbnail.png" ]; then cp "catalog/$c/thumbnail.png" "$prev"; fi
   out=$(bash "$SKILL/scripts/render_one.sh" "catalog/$c/" "$framed" png 1024 || true)
   echo "$out"
   # Keep a render only when it passes the skill's blank probe; otherwise restore the last one.
   if ! grep -q "gate1=PASS" <<<"$out"; then
     echo "$c: render rejected, keeping the previous thumbnail" >&2
-    [ -f "$prev" ] && cp "$prev" "catalog/$c/thumbnail.png"
+    if [ -f "$prev" ]; then cp "$prev" "catalog/$c/thumbnail.png"; else rm -f "catalog/$c/thumbnail.png"; fi
   fi
 done

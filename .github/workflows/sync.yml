@@ -20,10 +20,6 @@ on:
     - cron: "23 7 * * 1" # weekly deep check: re-hash every item
   workflow_dispatch:
     inputs:
-      collections:
-        description: "Planet collection ids, space-separated (empty = all)"
-        required: false
-        default: ""
       force:
         description: "Rebuild even if no item changed"
         type: boolean
@@ -70,11 +66,15 @@ jobs:
     outputs:
       published: ${{ steps.run.outputs.published }}
     env:
-      TANAGER_SCRATCH: ${{ runner.temp }}/tanager
       SKILL: ${{ github.workspace }}/.skills/skills/portolan-thumbnails
       PORT: "13579"
-      WORK: ${{ runner.temp }}/thumbs
     steps:
+      # The runner context is not available at job level, so set the scratch paths here.
+      - name: Scratch directories
+        run: |
+          echo "TANAGER_SCRATCH=$RUNNER_TEMP/tanager" >> "$GITHUB_ENV"
+          echo "WORK=$RUNNER_TEMP/thumbs" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -105,15 +105,10 @@ jobs:
 
       - name: What is due
         env:
-          COLLECTIONS: ${{ inputs.collections }}
           FORCE: ${{ inputs.force }}
         run: |
           args=""
-          for c in $COLLECTIONS; do
-            [[ "$c" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "bad collection id: $c"; exit 1; }
-            args="$args --only $c"
-          done
-          if [ "$FORCE" = "true" ]; then args="$args --force"; fi
+          if [ "$FORCE" = "true" ]; then args="--force"; fi
           echo "SYNC_ARGS=$args" >> "$GITHUB_ENV"
           python tools/sync.py run $args
 
@@ -140,10 +135,6 @@ jobs:
           PUBLISH_PROFILE: ""
         run: python tools/sync.py run --confirm $SYNC_ARGS
 
-      - name: Check the published catalog
-        if: steps.run.outputs.published == 'true'
-        run: python tests/test_queries.py
-
       - name: Save the tracked metadata
         if: steps.run.outputs.published == 'true'
         run: |
@@ -156,8 +147,33 @@ jobs:
           name: sync-patch
           path: ${{ runner.temp }}/sync.patch
 
-  commit:
+  # The documented queries run here, with no cloud credentials, against the
+  # published catalog: the docs embed Planet-supplied text.
+  verify:
     needs: sync
+    if: needs.sync.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sync-patch
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install 'xarray>=2025.1' 'zarr>=3.1' dask fsspec aiohttp requests pyproj numpy duckdb
+      - name: Run the documented queries against the published data
+        run: |
+          git apply sync.patch
+          python tests/test_queries.py
+
+  # If this job fails, the bucket is ahead of git: tools/sync.py refuses to run
+  # until the run's sync-patch artifact is applied to main.
+  commit:
+    needs: [sync, verify]
     if: needs.sync.outputs.published == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -175,7 +191,7 @@ jobs:
           git push
 
   report:
-    needs: [probe, sync, commit]
+    needs: [probe, sync, verify, commit]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:

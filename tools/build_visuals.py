@@ -47,7 +47,7 @@ CATEGORY_COLORS = {
 }
 STYLE_TEXT = {
     "month": "Scene footprints, and their centres at small scales, coloured by acquisition month (step legend).",
-    "cloud": "Scene footprints coloured by Planet's cloud_percent: under 5, 5 to 20, 20 and over.",
+    "cloud": "Scene footprints coloured by Planet's cloud_percent, in whichever of the bands under 5, 5 to 20 and 20 and over hold scenes.",
     "quality": "Scene footprints coloured by Planet's quality_category (standard or test).",
     "mode": "Scene footprints coloured by Planet's collection_mode (imaging sensitivity mode).",
 }
@@ -144,8 +144,12 @@ def build(cid, idx):
     if expr:
         styles["month"] = ("Scenes by acquisition month", expr)
     clouds = [i["properties"]["cloud_percent"] for i in items]
-    if len({c < 5 for c in clouds} | {c < 20 for c in clouds}) > 1 or max(clouds) >= 5:
-        e = ["step", ["get", "cloud_percent"], CLOUD_BREAKS[0][1], 5, CLOUD_BREAKS[1][1], 20, CLOUD_BREAKS[2][1]]
+    # One class per break band that holds a scene; no style when only one band does.
+    bands = sorted({next(n for n, (top, _c) in enumerate(CLOUD_BREAKS) if c < top) for c in clouds})
+    if len(bands) > 1:
+        e = ["step", ["get", "cloud_percent"], CLOUD_BREAKS[bands[0]][1]]
+        for n in bands[1:]:
+            e += [CLOUD_BREAKS[n - 1][0], CLOUD_BREAKS[n][1]]
         styles["cloud"] = ("Scenes by Planet cloud cover (%)", e)
     for prop, title in (("quality_category", "Scenes by Planet quality category"),
                         ("collection_mode", "Scenes by imaging sensitivity mode")):
@@ -162,14 +166,18 @@ def build(cid, idx):
         assets[f"style-{key}"] = {"href": f"./styles/{key}.json", "type": "application/vnd.mapbox.style+json",
                                   "roles": ["style", "default"] if n == 0 else ["style"], "title": title,
                                   "description": STYLE_TEXT[key]}
+    start = min(i["properties"]["datetime"] for i in items)
+    end = max(i["properties"]["datetime"] for i in items)
+    prev = col["assets"].get("overview", {})
     if not (d / "overview.tif").exists() or os.environ.get("REBUILD_OVERVIEW") == "1":
         overview(d, items)
+    elif (prev.get("start_datetime"), prev.get("end_datetime")) != (start, end):
+        raise SystemExit(f"{cid}: the scenes changed since overview.tif was built; rerun with REBUILD_OVERVIEW=1")
     assets["overview"] = {"href": "./overview.tif", "type": "image/tiff; application=geotiff; profile=cloud-optimized",
                           "roles": ["visual", "overview"],
                           "title": "Overview mosaic of the scenes' visual RGB at 240 m (EPSG:3857)",
                           "description": "Planet's ortho_visual COGs resampled to 240 m in Web Mercator, for display only.",
-                          "start_datetime": min(i["properties"]["datetime"] for i in items),
-                          "end_datetime": max(i["properties"]["datetime"] for i in items)}
+                          "start_datetime": start, "end_datetime": end}
     col["assets"] = dict(sorted(assets.items()))
     (d / "collection.json").write_text(json.dumps(col, indent=2, ensure_ascii=False) + "\n")
     return len(styles)
@@ -177,7 +185,11 @@ def build(cid, idx):
 
 def overview(d, items):
     srcs = ["/vsicurl/" + i["assets"]["ortho_visual"]["href"] for i in sorted(items, key=lambda i: i["id"])]
-    with tempfile.TemporaryDirectory(dir="/scratch") as tmp:
+    # Big intermediate file: put it on the conversion scratch disk when there is one.
+    scratch = os.environ.get("TANAGER_SCRATCH")
+    if scratch:
+        pathlib.Path(scratch).mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=scratch) as tmp:
         lst = pathlib.Path(tmp) / "srcs.txt"
         lst.write_text("\n".join(srcs) + "\n")
         vrt = pathlib.Path(tmp) / "warp.tif"

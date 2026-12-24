@@ -16,7 +16,8 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-BLOCK = re.compile(r"(<!-- query: skip -->\n)?```(python|sql)\n(.*?)```(.{0,400})", re.S)
+# The prose after a block is a lookahead, so it never swallows the next block.
+BLOCK = re.compile(r"(<!-- query: skip -->\n)?```(python|sql)\n(.*?)```(?=(.{0,400}))", re.S)
 PRINTS = re.compile(r"prints `([^`]+)`")
 
 

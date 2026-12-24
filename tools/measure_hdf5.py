@@ -33,8 +33,11 @@ def main():
         for key, a in sorted(it["assets"].items()):
             if a.get("type") == "application/x-hdf5":
                 rows.append((it["collection"], it["id"], key, a["href"]))
+    # A scene filed in two collections lists the same file twice: HEAD each file once.
+    unique = sorted({r[3] for r in rows})
     with cf.ThreadPoolExecutor(16) as ex:
-        out = list(ex.map(head, rows))
+        size = dict(zip(unique, ex.map(lambda h: head((None, None, None, h))[4], unique)))
+    out = [(*r, size[r[3]]) for r in rows]
     with open(WORK / "hdf5_sizes.csv", "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["collection", "item", "asset", "href", "bytes"])

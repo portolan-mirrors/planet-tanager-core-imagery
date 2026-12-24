@@ -15,7 +15,14 @@ ZARR = "application/vnd.zarr; version=3"
 
 errors, items = [], 0
 root = json.loads((CAT / "catalog.json").read_text())
-for child in (link for link in root["links"] if link["rel"] == "child"):
+children = [link for link in root["links"] if link["rel"] == "child"]
+listed = {p.parent.name for p in CAT.glob("*/collection.json")}
+linked = {link["href"].split("/")[1] for link in children}
+if not children:
+    errors.append("the root catalog links no collections")
+for missing in sorted(listed - linked):
+    errors.append(f"{missing}/collection.json exists but the root catalog does not link it")
+for child in children:
     path = CAT / child["href"]
     col = json.loads(path.read_text())
     links = [link for link in col["links"] if link["rel"] == "item"]
@@ -39,6 +46,8 @@ for child in (link for link in root["links"] if link["rel"] == "child"):
                 if a.get("roles") != ["source"]:
                     errors.append(f"{it['id']}: {k} should have the source role")
 
+if not items:
+    errors.append("no items checked")
 for e in errors:
     print(f"error  {e}")
 if errors:

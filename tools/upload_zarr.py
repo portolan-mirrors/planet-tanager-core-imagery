@@ -44,7 +44,7 @@ def main():
     cfg = load_config()
     bucket, prefix = split_s3_uri(cfg["write_prefix"])
     done = set(DONE.read_text().split()) if DONE.exists() else set()
-    rows = [json.loads(line) for line in MANIFEST.read_text().splitlines()]
+    rows = list({r["rel"]: r for r in map(json.loads, MANIFEST.read_text().splitlines())}.values())
     todo = [r for r in rows if r["rel"] not in done and (SCRATCH / "zarr" / r["rel"]).exists()]
     print(f"{len(rows)} stores in manifest, {len(done)} uploaded, {len(todo)} to upload "
           f"({sum(r['bytes'] for r in todo) / 1e9:.1f} GB) to s3://{bucket}/{prefix}")
@@ -103,7 +103,10 @@ def publish_manifests(cfg, bucket, prefix):
     store that is not in the bucket) and data/upstream_checksums.jsonl. CI and tools/sync.py
     read both to rebuild the items."""
     done = set(DONE.read_text().split()) if DONE.exists() else set()
-    rows = [line for line in MANIFEST.read_text().splitlines() if json.loads(line)["rel"] in done]
+    latest = {}  # a reconverted store appears twice; the last row describes what was uploaded
+    for line in MANIFEST.read_text().splitlines():
+        latest[json.loads(line)["rel"]] = line
+    rows = [line for rel, line in latest.items() if rel in done]
     body = {"zarr_manifest.jsonl": "\n".join(rows) + "\n",
             "upstream_checksums.jsonl": (ROOT / "work" / "upstream_checksums.jsonl").read_text()}
     c = s3_client(aws_session(cfg), cfg)

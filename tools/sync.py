@@ -16,7 +16,8 @@ Commands:
                    the checksums of the new upstream assets, and once every new file is converted
                    rebuilds the catalog, re-renders the changed collections' visuals, runs the
                    gates and publishes. Unchanged collections keep their files and `updated`.
-  init [--confirm] record the state of work/source as the synced baseline (after a manual build).
+  init [--confirm] record the state of work/source as the synced baseline. Run it after a manual
+                   build and before tools/build_catalog.py, so collection `updated` times match.
 
 A Planet collection this catalog does not list is reported, never added: a new theme needs a
 review and an entry in tools/catalog_config.yaml first.
@@ -27,6 +28,7 @@ import hashlib
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -86,7 +88,27 @@ def probe_urls(state):
 
 
 def current_probe(urls):
-    return {u: etag(u) for u in urls}
+    """ETag per URL; None for a URL that no longer answers (a moved or removed collection)."""
+    out = {}
+    for u in urls:
+        try:
+            out[u] = etag(u)
+        except (urllib.error.URLError, TimeoutError) as e:
+            print(f"probe failed for {u}: {e}")
+            out[u] = None
+    return out
+
+
+def git_behind(state):
+    """Collections whose tracked collection.json is older than the published sync: a run
+    published and then failed to commit. Commit its saved metadata before syncing again."""
+    behind = []
+    for pid, cc in CFG["collections"].items():
+        f = ROOT / "catalog" / cc.get("id", pid) / "collection.json"
+        rec = state["collections"].get(pid, {})
+        if f.exists() and rec.get("synced") and json.loads(f.read_text()).get("updated") != rec["synced"]:
+            behind.append(cc.get("id", pid))
+    return behind
 
 
 def item_hashes():
@@ -133,6 +155,10 @@ def cmd_probe(_a):
         print("a conversion is pending from the last run")
         output(changed="true")
         return 0
+    behind = git_behind(state)
+    if behind:
+        raise SystemExit(f"git is behind the bucket for {', '.join(behind)}: a run published and did not "
+                         "commit. Apply that run's sync-patch artifact to main, then rerun.")
     seen = current_probe(probe_urls(state))
     moved = [u for u, e in seen.items() if state["probe"].get(u) != e]
     for u in moved:
@@ -158,15 +184,21 @@ def diff(state, hashes):
 
 
 def fetch_work_files():
-    """The manifest and checksums from the bucket, unless this checkout already has them (local)."""
+    """Take the manifest and checksums from the bucket, which lists only uploaded stores, so the
+    upload ledger is exactly its paths. A local manifest with stores the bucket does not list
+    (converted here, not yet uploaded) stops the run: upload them first."""
     WORK.mkdir(exist_ok=True)
-    for name in ("zarr_manifest.jsonl", "upstream_checksums.jsonl"):
-        if not (WORK / name).exists():
-            (WORK / name).write_bytes(http_get(f"{PUB}/data/{name}"))
-    uploaded = WORK / "zarr_uploaded.txt"
-    if not uploaded.exists():
-        rels = [json.loads(line)["rel"] for line in (WORK / "zarr_manifest.jsonl").read_text().splitlines()]
-        uploaded.write_text("\n".join(rels) + "\n")
+    remote = http_get(f"{PUB}/data/zarr_manifest.jsonl").decode()
+    rels = {json.loads(line)["rel"] for line in remote.splitlines()}
+    local = WORK / "zarr_manifest.jsonl"
+    if local.exists():
+        extra = {json.loads(line)["rel"] for line in local.read_text().splitlines()} - rels
+        if extra:
+            raise SystemExit(f"{len(extra)} local stores are not in the bucket manifest: run "
+                             "tools/upload_zarr.py --confirm --manifests first")
+    local.write_text(remote)
+    (WORK / "upstream_checksums.jsonl").write_bytes(http_get(f"{PUB}/data/upstream_checksums.jsonl"))
+    (WORK / "zarr_uploaded.txt").write_text("".join(f"{r}\n" for r in sorted(rels)))
 
 
 def unconverted():
@@ -179,18 +211,21 @@ def cmd_run(a):
     state = remote_state()
     if state is None:
         raise SystemExit("no sync state in the bucket: run `tools/sync.py init --confirm` after a full build")
+    behind = git_behind(state)
+    if behind:
+        raise SystemExit(f"git is behind the bucket for {', '.join(behind)}: apply the last run's "
+                         "sync-patch artifact to main first")
     run([PY, "tools/crawl_source.py"])
     hashes = item_hashes()
     due, unlisted = diff(state, hashes)
     for pid in unlisted:
         print(f"NOTICE: Planet lists a collection this catalog does not: {pid}. Review it and add it to "
-              "tools/catalog_config.yaml by hand.")
+              "tools/catalog_config.yaml by hand. It is left out of this run.")
+        shutil.rmtree(SRC / pid)  # nothing downstream may measure, convert or checksum it
     for pid, why in due.items():
         print(f"due: {pid}: {why}")
     if a.force:
-        due = {pid: "forced" for pid in (a.only or CFG["collections"])}
-    elif a.only:
-        due = {pid: why for pid, why in due.items() if pid in a.only}
+        due = {pid: "forced" for pid in CFG["collections"]}
     probe = current_probe([PLANET] + collection_urls())
     output(due=",".join(CFG["collections"][p].get("id", p) for p in due) or "none")
     if not a.confirm:
@@ -207,10 +242,8 @@ def cmd_run(a):
     todo = unconverted()
     print(f"{len(todo)} HDF5 files to convert", flush=True)
     for _ in range(min(len(todo), a.max_convert)):
-        run([PY, "tools/convert_all.py", "--workers", "1", "--limit", "1"])
-        run([PY, "tools/upload_zarr.py", "--confirm", "--delete-local"])
-    run([PY, "tools/checksum_upstream.py", "--workers", "8"])
-    run([PY, "tools/upload_zarr.py", "--confirm", "--manifests"])
+        run([PY, "tools/convert_all.py", "--workers", "1", "--limit", "1"])  # also checksums the HDF5
+        run([PY, "tools/upload_zarr.py", "--confirm", "--delete-local", "--manifests"])
     left = unconverted()
     if left:
         state.update(pending=True, last_check=now())
@@ -219,6 +252,8 @@ def cmd_run(a):
         output(published="false")
         return 0
 
+    run([PY, "tools/checksum_upstream.py", "--workers", "8"])  # the new COGs and masks
+    run([PY, "tools/upload_zarr.py", "--confirm", "--manifests"])
     stamp = now()
     for pid in due:
         state["collections"][pid] = {"synced": stamp, "items": hashes.get(pid, {})}
@@ -244,10 +279,18 @@ def cmd_run(a):
 def cmd_init(a):
     hashes = item_hashes()
     probe = current_probe([PLANET] + collection_urls())
-    old = remote_state() or {}
-    synced = {pid: rec.get("synced") for pid, rec in old.get("collections", {}).items()}
-    state = {"probe": probe, "last_check": now(), "pending": False,
-             "collections": {pid: {"synced": synced.get(pid) or CFG["synced"], "items": hashes.get(pid, {})}
+    old = (remote_state() or {}).get("collections", {})
+    stamp = now()
+
+    def synced(pid):
+        # Keep a collection's time while its items are as last synced; a changed one is new now.
+        rec = old.get(pid)
+        if rec is None:
+            return CFG["synced"]
+        return rec["synced"] if rec.get("items") == hashes.get(pid, {}) else stamp
+
+    state = {"probe": probe, "last_check": stamp, "pending": False,
+             "collections": {pid: {"synced": synced(pid), "items": hashes.get(pid, {})}
                              for pid in CFG["collections"]}}
     STATE.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
     print(f"wrote {STATE.relative_to(ROOT)}: {sum(map(len, hashes.values()))} items")
@@ -263,7 +306,6 @@ def main():
     r = sub.add_parser("run")
     r.add_argument("--confirm", action="store_true")
     r.add_argument("--force", action="store_true", help="rebuild the collections even if no item changed")
-    r.add_argument("--only", action="append", help="limit to these Planet collection ids")
     r.add_argument("--max-convert", type=int, default=12, help="HDF5 files to convert in one run")
     i = sub.add_parser("init")
     i.add_argument("--confirm", action="store_true")

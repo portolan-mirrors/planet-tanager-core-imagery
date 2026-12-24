@@ -45,10 +45,10 @@ PROJ_CONV = {
     "name": "proj",
     "description": "Coordinate reference system information for geospatial data",
 }
-ATTRIBUTION = (
-    "Tanager STAC Data, available at www.planet.com/data/stac \u00a9 {year} Planet Labs PBC. "
-    "All Rights Reserved. Adapted from the original HDF5 product (converted to Zarr, values unchanged)."
-)
+# Planet's attribution, prefaced with "Adapted from" as Planet asks for adapted material; the
+# conversion itself is described in `history`. {year} is the year of capture.
+ATTRIBUTION = ("Adapted from Tanager STAC Data, available at www.planet.com/data/stac "
+               "\u00a9 {year} Planet Labs PBC. All Rights Reserved")
 FILL = -9999.0
 BAND_CHUNK, XY_CHUNK = 8, 64
 CUBES = ("toa_radiance", "surface_reflectance", "surface_reflectance_uncertainty")

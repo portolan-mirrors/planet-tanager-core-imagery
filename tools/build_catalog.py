@@ -46,7 +46,7 @@ PRODUCTS = {
 # undocumented.
 VARS = {
     "toa_radiance": "Top-of-atmosphere (at-sensor) calibrated radiance, stored as float, no scaling.",
-    "surface_reflectance": "Surface reflectance (0-1, no scaling) from Planet's ISOFIT v2.9.5 optimal-estimation atmospheric correction.",
+    "surface_reflectance": "Surface reflectance (unitless, no scaling; mostly 0-1, with values outside that range kept as Planet published them) from Planet's ISOFIT v2.9.5 optimal-estimation atmospheric correction.",
     "surface_reflectance_uncertainty": "Per-band uncertainty of surface_reflectance (the SR product's added error data).",
     "beta_cloud_mask": "Planet's beta cloud mask (1 = flagged). Planet labels the usable data mask as beta.",
     "beta_cirrus_mask": "Planet's beta cirrus mask (1 = flagged). Planet labels the usable data mask as beta.",

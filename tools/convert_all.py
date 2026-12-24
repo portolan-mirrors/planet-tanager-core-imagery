@@ -14,6 +14,7 @@ Usage: convert_all.py [--workers N] [--only COLLECTION] [--limit N]
 import argparse
 import concurrent.futures as cf
 import csv
+import hashlib
 import json
 import os
 import pathlib
@@ -25,6 +26,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRATCH = pathlib.Path(os.environ.get("TANAGER_SCRATCH", "/scratch/tanager"))
 MANIFEST = ROOT / "work" / "zarr_manifest.jsonl"
 UPLOADED = ROOT / "work" / "zarr_uploaded.txt"
+CHECKSUMS = ROOT / "work" / "upstream_checksums.jsonl"
 # The project venv when there is one (local), else this interpreter (CI).
 PY = ROOT / ".venv" / "bin" / "python"
 if not PY.exists():
@@ -66,6 +68,14 @@ def job(row):
         h5.unlink(missing_ok=True)
     else:
         raise RuntimeError(f"download failed: {href}")
+    # The file is on disk anyway: record its checksum so checksum_upstream.py need not
+    # stream it a second time.
+    digest = hashlib.sha256()
+    with h5.open("rb") as fh:
+        while chunk := fh.read(8 << 20):
+            digest.update(chunk)
+    with LOCK, CHECKSUMS.open("a") as fh:
+        fh.write(json.dumps({"href": href, "size": size, "checksum": "1220" + digest.hexdigest()}) + "\n")
     res = subprocess.run([str(PY), "-I", str(ROOT / "tools" / "convert_zarr.py"), str(h5), str(dst),
                           "--item", item, "--asset", key, "--href", href],
                          capture_output=True, text=True)
@@ -76,6 +86,11 @@ def job(row):
     with LOCK:
         with MANIFEST.open("a") as fh:
             fh.write(json.dumps(meta) + "\n")
+        # A reconversion (Planet replaced the file behind an existing scene and product) must
+        # be uploaded again, so forget that this path was uploaded.
+        if UPLOADED.exists():
+            kept = [r for r in UPLOADED.read_text().split() if r != rel]
+            UPLOADED.write_text("".join(f"{r}\n" for r in kept))
     h5.unlink()
     return rel, meta["bytes"]
 

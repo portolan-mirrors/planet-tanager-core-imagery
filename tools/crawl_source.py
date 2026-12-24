@@ -1,5 +1,7 @@
 """Crawl Planet's Tanager Core Imagery STAC into work/source/.
 
+Builds a fresh snapshot in work/source.new/ and swaps it in only when every fetch succeeded, so
+a scene Planet removed leaves no stale file behind and a failed crawl keeps the last snapshot.
 Writes work/source/catalog.json, work/source/<planet collection>/collection.json and one
 <item>.json per item. Each item gets a `_source_href` key with the URL it was read from, which
 tools/build_catalog.py uses for the canonical and via links.
@@ -9,12 +11,14 @@ Usage: crawl_source.py
 import concurrent.futures as cf
 import json
 import pathlib
+import shutil
 import sys
 import urllib.request
 from urllib.parse import urljoin
 
 ROOT_URL = "https://www.planet.com/data/stac/tanager-core-imagery/catalog.json"
-OUT = pathlib.Path(__file__).resolve().parent.parent / "work" / "source"
+DEST = pathlib.Path(__file__).resolve().parent.parent / "work" / "source"
+OUT = DEST.with_name("source.new")
 
 
 def get(url):
@@ -23,7 +27,8 @@ def get(url):
 
 
 def main():
-    OUT.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(OUT, ignore_errors=True)
+    OUT.mkdir(parents=True)
     cat = get(ROOT_URL)
     (OUT / "catalog.json").write_text(json.dumps(cat, indent=1))
     items = []
@@ -45,6 +50,12 @@ def main():
 
     with cf.ThreadPoolExecutor(16) as ex:
         list(ex.map(fetch, items))
+    old = DEST.with_name("source.old")
+    shutil.rmtree(old, ignore_errors=True)
+    if DEST.exists():
+        DEST.rename(old)
+    OUT.rename(DEST)
+    shutil.rmtree(old, ignore_errors=True)
     print(len(items), "items")
     return 0
 
