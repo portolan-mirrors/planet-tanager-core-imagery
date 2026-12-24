@@ -9,9 +9,9 @@ unique HDF5 href:
   4. delete the HDF5.
 An href is done when its latest manifest row was converted from the file's current ETag and
 its store exists locally or is listed in work/zarr_uploaded.txt. When Planet replaces a file
-behind the same href, its ETag changes and it is converted again, into a new store
-`<item>_<product>.r<N>.zarr`: the published store is never overwritten while readers use it,
-and the catalog moves to the new one when it is rebuilt. Upload is a separate step
+behind the same href, its ETag changes and it is converted again. Every new conversion has
+its own store, `<item>_<product>.<id>.zarr`: a published store is never overwritten while
+readers use it, and the catalog moves to the new one when it is rebuilt. Upload is a separate step
 (tools/upload_zarr.py), so conversion does not depend on Source Cooperative credentials.
 
 Usage: convert_all.py [--workers N] [--only COLLECTION] [--limit N]
@@ -26,6 +26,7 @@ import pathlib
 import subprocess
 import sys
 import threading
+import uuid
 import urllib.error
 import urllib.request
 
@@ -65,15 +66,15 @@ def published(rel):
         raise
 
 
-def zarr_rel(item, asset_key, used=frozenset(), taken=published):
-    """The store path: the plain name for a first conversion, then .r2, .r3 ... for a
-    replacement. A path in this checkout's manifest or already in the bucket is never
-    reused, so a fresh or stale checkout cannot write over a published store."""
-    base = f"data/{item}/{item}_{product(asset_key)}"
-    rel, n = f"{base}.zarr", 1
-    while rel in used or taken(rel):
-        n += 1
-        rel = f"{base}.r{n}.zarr"
+def zarr_rel(item, asset_key, cid, used=frozenset(), taken=published):
+    """The store path of a new conversion: `<item>_<product>.<id>.zarr`, with the first 12
+    hex digits of its conversion id. Each conversion has its own path, so two checkouts or
+    runs converting at once can never write into one store, and a path in this checkout's
+    manifest or already in the bucket is refused as well. (The stores converted before
+    2026-12-25 have the plain `<item>_<product>.zarr`.)"""
+    rel = f"data/{item}/{item}_{product(asset_key)}.{cid[:12]}.zarr"
+    if rel in used or taken(rel):
+        raise RuntimeError(f"{rel} is in use: not converting into it")
     return rel
 
 
@@ -96,6 +97,21 @@ def stale_hrefs(hrefs, rows=None, heads=None):
     return sorted(h for h in set(hrefs) if not is_current(cur.get(h), heads, uploaded))
 
 
+def final_etag(headers):
+    """The ETag of the last response in a curl header dump, or None if it has none."""
+    blocks, cur = [], []
+    for ln in headers.splitlines():
+        if ln.startswith("HTTP/"):
+            cur = []
+            blocks.append(cur)
+        elif cur is not None:
+            cur.append(ln)
+    if not blocks:
+        return None
+    tags = [ln.split(":", 1)[1].strip() for ln in blocks[-1] if ln.lower().startswith("etag:")]
+    return tags[-1] if tags else None
+
+
 def download(href, h5, expected=None):
     """Download href to h5 and return its ETag and size, retrying until the file's ETag is the
     same before and after, so the bytes are all from one version of the file. With expected
@@ -106,20 +122,19 @@ def download(href, h5, expected=None):
             raise RuntimeError(f"{href} changed since the sweep ({expected} -> {before['etag']}): rerun later")
         h5.unlink(missing_ok=True)
         hdr = h5.with_name(h5.name + ".headers")
-        subprocess.run(["curl", "-sSf", "--retry", "5", "-D", str(hdr), "-o", str(h5), href], check=False)
-        # The ETag of the GET that delivered the bytes (the last response's), as well as the
-        # HEADs around it, must be the version expected.
-        got = [ln.split(":", 1)[1].strip() for ln in (hdr.read_text(errors="replace").splitlines() if hdr.exists() else [])
-               if ln.lower().startswith("etag:")]
+        res = subprocess.run(["curl", "-sSf", "--retry", "5", "-D", str(hdr), "-o", str(h5), href], check=False)
+        # The transfer must succeed, and the ETag of the final response (the GET that
+        # delivered the bytes), as well as the HEADs around it, must be the version expected.
+        got = final_etag(hdr.read_text(errors="replace") if hdr.exists() else "")
         hdr.unlink(missing_ok=True)
-        if (h5.exists() and h5.stat().st_size == before["size"] and got and got[-1] == before["etag"]
-                and head(href)["etag"] == before["etag"]):
+        if (res.returncode == 0 and h5.exists() and h5.stat().st_size == before["size"]
+                and got == before["etag"] and head(href)["etag"] == before["etag"]):
             return before
         h5.unlink(missing_ok=True)
     raise RuntimeError(f"download failed: {href}")
 
 
-def job(row, rel):
+def job(row, rel, cid):
     item, key, href = row["item"], row["asset"], row["href"]
     h5 = SCRATCH / "h5" / href.rsplit("/", 1)[1]
     dst = SCRATCH / "zarr" / rel
@@ -137,7 +152,8 @@ def job(row, rel):
         fh.write(json.dumps({"href": href, "size": size, "checksum": "1220" + digest.hexdigest(),
                              "etag": src["etag"], "checked": now()}) + "\n")
     res = subprocess.run([str(PY), "-I", str(ROOT / "tools" / "convert_zarr.py"), str(h5), str(dst),
-                          "--item", item, "--asset", key, "--href", href, "--source-etag", src["etag"]],
+                          "--item", item, "--asset", key, "--href", href, "--source-etag", src["etag"],
+                          "--conversion-id", cid],
                          capture_output=True, text=True)
     if res.returncode:
         raise RuntimeError(f"convert failed {href}: {res.stderr[-2000:]}")
@@ -170,12 +186,13 @@ def main():
     used = {r["rel"] for r in manifest_rows()}
     rels = {}
     for r in todo:  # assigned up front, so parallel jobs never pick the same new path
-        rels[r["href"]] = zarr_rel(r["item"], r["asset"], used)
-        used.add(rels[r["href"]])
+        cid = uuid.uuid4().hex
+        rels[r["href"]] = (zarr_rel(r["item"], r["asset"], cid, used), cid)
+        used.add(rels[r["href"]][0])
     print(f"{len(rows)} unique hdf5, {len(rows) - len(pending)} done, {len(todo)} to do", flush=True)
     fails = 0
     with cf.ThreadPoolExecutor(a.workers) as ex:
-        futs = {ex.submit(job, r, rels[r["href"]]): r for r in todo}
+        futs = {ex.submit(job, r, *rels[r["href"]]): r for r in todo}
         for i, f in enumerate(cf.as_completed(futs), 1):
             try:
                 rel, b = f.result()

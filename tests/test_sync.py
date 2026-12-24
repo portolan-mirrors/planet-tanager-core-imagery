@@ -10,6 +10,7 @@ uploader's bucket check.
 Run: python3 tests/test_sync.py
 """
 import http.client
+import json
 import io
 import pathlib
 import sys
@@ -129,12 +130,14 @@ def test_versioned_rel_and_staleness():
     item, key = "20250101_000000_00_4001", "ortho_sr_hdf5"
     base = f"data/{item}/{item}_ortho_sr.zarr"
     free = lambda rel: False  # noqa: E731
-    check(convert_all.zarr_rel(item, key, taken=free) == base, "rel: a first conversion has the plain name")
-    check(convert_all.zarr_rel(item, key, {base}, free) == base.replace(".zarr", ".r2.zarr"), "rel: a replacement gets .r2")
-    check(convert_all.zarr_rel(item, key, {base, base.replace(".zarr", ".r2.zarr")}, free).endswith(".r3.zarr"),
-          "rel: and then .r3")
-    check(convert_all.zarr_rel(item, key, set(), lambda rel: rel == base).endswith(".r2.zarr"),
-          "rel: a path already in the bucket is never reused, even if this checkout does not know it")
+    cid = "0123456789abcdef"
+    mine = base.replace(".zarr", ".0123456789ab.zarr")
+    check(convert_all.zarr_rel(item, key, cid, taken=free) == mine, "rel: a new store is named after its conversion id")
+    check(convert_all.zarr_rel(item, key, "fedcba9876543210", {mine}, free) != mine, "rel: two conversions, two paths")
+    check(raises(RuntimeError, lambda: convert_all.zarr_rel(item, key, cid, {mine}, free)),
+          "rel: a path in the manifest is refused")
+    check(raises(RuntimeError, lambda: convert_all.zarr_rel(item, key, cid, set(), lambda rel: rel == mine)),
+          "rel: a path already in the bucket is refused, even if this checkout does not know it")
     with tempfile.TemporaryDirectory() as tmp:
         real = convert_all.UPLOADED
         convert_all.UPLOADED = pathlib.Path(tmp) / "uploaded.txt"
@@ -247,6 +250,19 @@ def test_state_transitions():
     check(touched.get(pid) == {"i1", "i2", "i3"}, f"touched: edited, replaced and added items, got {touched}")
     upd = sync.item_updated(state["collections"][pid], hashes2[pid], {"i1"}, "T1", "T00")
     check(upd == {"i1": "T1", "i2": "T0", "i3": "T0"}, f"item_updated: touched now, others kept, got {upd}")
+    src = {"assets": {"h": {"href": "H", "type": "application/x-hdf5"}, "v": {"href": "V", "type": "image/tiff"}}}
+    man = {"H": {"rel": "data/s/new.zarr"}}
+    sums = {"H": {"checksum": "c1"}, "V": {"checksum": "c2"}}
+    good = {"assets": {"z": {"href": f"{sync.PUB}/data/s/new.zarr"}, "h": {"href": "H", "file:checksum": "c1"},
+                       "v": {"href": "V", "file:checksum": "c2"}}}
+    check(not sync.item_lags(src, good, man, sums), "item_lags: an item linking the current records is current")
+    old = json.loads(json.dumps(good))
+    old["assets"]["z"]["href"] = f"{sync.PUB}/data/s/old.zarr"
+    check(sync.item_lags(src, old, man, sums), "item_lags: an item linking an older store lags")
+    old = json.loads(json.dumps(good))
+    old["assets"]["v"]["file:checksum"] = "c0"
+    check(sync.item_lags(src, old, man, sums), "item_lags: an item with an older checksum lags")
+    check(sync.item_lags(src, None, man, sums), "item_lags: an unpublished item lags")
     due, touched = {}, {}
     sync.carry_over({"pending_due": {pid: ["i1", "gone"], "not-listed": ["x"]}}, due, touched, hashes)
     check(pid in due and touched.get(pid) == {"i1"} and "not-listed" not in due,

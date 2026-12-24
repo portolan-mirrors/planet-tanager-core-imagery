@@ -30,7 +30,7 @@ import threading
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from publish import aws_session, load_config, s3_client, split_s3_uri  # noqa: E402
-from upstream import latest, now, read_jsonl  # noqa: E402
+from upstream import latest, now, read_jsonl, stamp  # noqa: E402
 
 SCRATCH = pathlib.Path(os.environ.get("TANAGER_SCRATCH", "/scratch/tanager"))
 MANIFEST = ROOT / "work" / "zarr_manifest.jsonl"
@@ -150,9 +150,9 @@ def main():
         if missing:
             raise SystemExit(f"{len(missing)} stores have no pyramid yet, e.g. {missing[0]}")
         for rel, d in done.items():  # the last record of a store wins (a repair follows the first)
-            if rows[rel].get("levels"):
-                # Finished already; later migrations (tools/fix_fill_values.py) may have changed
-                # its sizes since this record, so the record must not overwrite them.
+            if rows[rel].get("levels") and d.get("at", "") <= stamp(rows[rel])[1]:
+                # Finished already, and the row is newer than this record (a later migration,
+                # such as tools/fix_fill_values.py, changed its sizes): keep the row.
                 continue
             if (rows[rel]["objects"], rows[rel]["bytes"], rows[rel].get("levels")) != (d["objects"], d["bytes"], d["levels"]):
                 # revised: the merge on publish (tools/upload_zarr.py) prefers this row to the bucket's
@@ -190,7 +190,7 @@ def main():
         if (rn, rb) != (n, b):
             raise RuntimeError(f"{rel}: bucket has {rn} objects, {rb} bytes; local {n}, {b}")
         with LOCK, DONE.open("a") as fh:
-            fh.write(json.dumps({"rel": rel, "objects": n, "bytes": b, "levels": levels}) + "\n")
+            fh.write(json.dumps({"rel": rel, "objects": n, "bytes": b, "levels": levels, "at": now()}) + "\n")
         return rel, b
 
     fails = 0

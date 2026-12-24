@@ -251,6 +251,7 @@ def main(argv=None):
     p.add_argument("--asset", required=True)
     p.add_argument("--href", required=True)
     p.add_argument("--source-etag", help="ETag of the HDF5 file, recorded in the store's attributes")
+    p.add_argument("--conversion-id", help="id of this conversion (tools/convert_all.py names the store after it)")
     a = p.parse_args(argv)
     # A trailing slash would put the temporary store inside the destination, and only a
     # Zarr store (or nothing) may be replaced.
@@ -266,7 +267,7 @@ def main(argv=None):
     # the same store only if their root metadata match, which tools/upload_zarr.py relies on.
     if a.source_etag:
         ds.attrs["source_etag"] = a.source_etag
-    ds.attrs["conversion_id"] = str(uuid.uuid4())
+    ds.attrs["conversion_id"] = a.conversion_id or uuid.uuid4().hex
     if os.path.lexists(tmp):
         shutil.rmtree(tmp)
     warnings.filterwarnings("ignore", message="Consolidated metadata")

@@ -51,7 +51,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from convert_all import stale_hrefs  # noqa: E402
 from publish import aws_session, load_config, s3_client, split_s3_uri  # noqa: E402
-from upstream import asset_hrefs, out_of_date, read_jsonl, stamp, sweep, write_heads  # noqa: E402
+from upstream import asset_hrefs, latest, out_of_date, read_jsonl, stamp, sweep, write_heads  # noqa: E402
 
 WORK = ROOT / "work"
 SRC = WORK / "source"
@@ -243,6 +243,49 @@ def cmd_probe(_a):
     return 0
 
 
+def item_lags(src_item, published, man, sums):
+    """Whether a published item does not link what the records make current: the latest
+    Zarr store of each of its HDF5 files, and the latest checksum of each Planet file."""
+    if published is None:
+        return True
+    pub = {a["href"]: a for a in published.get("assets", {}).values()}
+    for a in src_item.get("assets", {}).values():
+        h = a["href"]
+        if a.get("type") == "application/x-hdf5" and h in man and f"{PUB}/{man[h]['rel']}" not in pub:
+            return True
+        if h in sums and pub.get(h, {}).get("file:checksum") != sums[h]["checksum"]:
+            return True
+    return False
+
+
+def catalog_lag(records):
+    """{planet collection: item ids} whose published item JSON lags the records. This finds
+    what any interrupted run, scheduled or manual, published records for but never rebuilt."""
+    import concurrent.futures as cf
+    man, sums = (latest(rows, "href") for rows in records)
+    jobs = []
+    for pid, cc in CFG["collections"].items():
+        for f in sorted((SRC / pid).glob("*.json")) if (SRC / pid).exists() else []:
+            if f.name != "collection.json":
+                jobs.append((pid, cc.get("id", pid), json.loads(f.read_text())))
+
+    def one(job):
+        pid, cid, it = job
+        try:
+            pub = json.loads(http_get(f"{PUB}/{cid}/{it['id']}/{it['id']}.json"))
+        except urllib.error.HTTPError as e:
+            if e.code not in (403, 404):
+                raise
+            pub = None
+        return pid, it["id"], item_lags(it, pub, man, sums)
+    out = {}
+    with cf.ThreadPoolExecutor(16) as ex:
+        for pid, iid, lags in ex.map(one, jobs):
+            if lags:
+                out.setdefault(pid, set()).add(iid)
+    return out
+
+
 def carry_over(state, due, touched, hashes):
     """Add the collections and items an unfinished earlier run started on (pending_due)."""
     for pid, ids in (state.get("pending_due") or {}).items():
@@ -315,13 +358,17 @@ def cmd_run(a):
     # all compare against it, and a file that changes during the run fails it.
     heads = sweep(asset_hrefs())
     write_heads(heads)
-    replaced = stale_files(heads, published_records())
+    records = published_records()
+    replaced = stale_files(heads, records)
     for h in replaced:
         print(f"no record of the current version: {h}")
     files = item_files()
     due, _ = diff(state, hashes, replaced, files)
     touched = touched_items(state, hashes, replaced, files)
     carry_over(state, due, touched, hashes)
+    for pid, ids in catalog_lag(records).items():
+        due.setdefault(pid, f"{len(ids)} published items lag the records ({', '.join(sorted(ids)[:5])})")
+        touched.setdefault(pid, set()).update(ids)
     for pid, why in due.items():
         print(f"due: {pid}: {why}")
     if a.force:
@@ -402,6 +449,16 @@ def cmd_init(a):
     # The bucket's records, not this checkout's: a store converted here but never uploaded
     # must not pass.
     records = published_records()
+    # build_catalog.py reads this checkout's records: they must choose what the bucket's do.
+    for name, mine, theirs, fields in (("Zarr manifest", local_records()[0], records[0], ("rel", "source_etag")),
+                                       ("checksums", local_records()[1], records[1], ("checksum", "etag"))):
+        a_, b_ = latest(mine, "href"), latest(theirs, "href")
+        diff_ = sorted(h for h in set(a_) | set(b_)
+                       if h not in a_ or h not in b_ or any(a_[h].get(f) != b_[h].get(f) for f in fields))
+        if diff_:
+            raise SystemExit(f"the local {name} differs from the bucket's for {len(diff_)} files, e.g. "
+                             f"{diff_[0]}: upload what is new (upload_zarr.py --confirm --manifests), then "
+                             "run tools/sync.py fetch")
     left = stale_files(heads, records)
     if left:
         raise SystemExit(f"{len(left)} files have no published conversion or checksum of the version Planet "

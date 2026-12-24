@@ -12,11 +12,12 @@ catalog.json
 <collection>/items.parquet          stac-geoparquet copy of the items
 <collection>/<scene>/<scene>.json   one STAC item per scene
 data/<scene>/<scene>_<product>.zarr Zarr v3 stores, product = ortho_sr | ortho_radiance | basic_sr | basic_radiance
+                                    (a later conversion: <scene>_<product>.<id>.zarr, see below)
 ```
 
 A scene id such as `20250114_062056_92_4001` is Planet's. It starts with the UTC acquisition date and time. A scene filed in two themes has an item in each collection, and both items point at the same stores (four, or two for a scene without surface reflectance). Join scenes across collections on `id`. No other key joins them.
 
-Take a store's URL from its item's asset `href`; do not build it from the scene id. If Planet replaces an HDF5 file, the mirror converts the new version into `<scene>_<product>.r2.zarr` (then `.r3`, and so on), and the item moves to it. The older store stays published, unchanged, for anyone who cited it.
+Take a store's URL from its item's asset `href`; do not build it from the scene id. If Planet replaces an HDF5 file, the mirror converts the new version into a new store, `<scene>_<product>.<id>.zarr` (the stores of scenes added later are named this way too), and the item moves to it. The older store stays published, unchanged, for anyone who cited it.
 
 ## Find scenes with DuckDB
 
