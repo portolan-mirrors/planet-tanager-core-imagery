@@ -119,17 +119,16 @@ def cat_id(pid):
     return CFG["collections"][pid].get("id", pid)
 
 
-def load_checksums(url=None, every=False):
-    """{href: latest checksum row}, or with every {(href, etag): row} for every version."""
+def load_checksums(url=None):
+    """({href: latest checksum row}, {(href, etag): row of every version}), from one read."""
     path = ROOT / "work" / "upstream_checksums.jsonl"
     if url:
         with urllib.request.urlopen(url, timeout=120) as r:
             text = r.read().decode()
     else:
         text = path.read_text()
-    if every:
-        return {(r["href"], r.get("etag")): r for r in latest(read_jsonl(text), version_key).values()}
-    return latest(read_jsonl(text), "href")
+    rows = read_jsonl(text)
+    return latest(rows, "href"), {(r["href"], r.get("etag")): r for r in latest(rows, version_key).values()}
 
 
 def browser(url):
@@ -376,16 +375,19 @@ def main():
                          "scene Planet added since the last sync does not fail CI")
     a = ap.parse_args()
     ap_sums = a.checksums_url
-    sums = load_checksums(ap_sums)
+    # The store manifest first, then the checksums in one read: a store is published only
+    # after its checksum, so every store read here has its checksum in the later read.
     manifest = load_manifest(a.manifest_url)
+    sums, every = load_checksums(ap_sums)
     # An HDF5 asset's size and checksum are those of the version its store was converted
-    # from, which may lag the latest checksum while a replacement is being converted.
-    every = load_checksums(ap_sums, every=True)
+    # from, which may lag the latest checksum while a replacement is being converted. A
+    # store without one is left out of `sums`, so the item build reports it as missing.
     for href, m in manifest.items():
         v = every.get((href, m.get("source_etag")))
         if v is None:
-            raise SystemExit(f"{m['rel']}: no checksum of the version it was converted from")
-        sums[href] = v
+            sums.pop(href, None)
+        else:
+            sums[href] = v
     total = 0
     for pid in CFG["collections"]:
         cid = cat_id(pid)
