@@ -141,9 +141,14 @@ def job(row, rel, cid):
     dst = SCRATCH / "zarr" / rel
     dst.parent.mkdir(parents=True, exist_ok=True)
     h5.parent.mkdir(parents=True, exist_ok=True)
+    done = False
     try:
-        return convert_one(row, rel, cid, h5, dst)
+        out = convert_one(row, rel, cid, h5, dst)
+        done = True
+        return out
     finally:
+        if not done and dst.exists():  # converted but never recorded: nothing will use it
+            shutil.rmtree(dst)
         # A failed job leaves neither its download nor a half-built store behind; a retry
         # has a new id and would never find them.
         h5.unlink(missing_ok=True)

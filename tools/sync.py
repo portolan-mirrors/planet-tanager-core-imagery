@@ -179,9 +179,10 @@ def stale_files(heads, records):
 
 
 def recorded_since(records, files, since):
-    """{(collection, item)} whose files have a conversion or checksum made after `since`:
-    in a manual rebuild, the items whose files were replaced and redone."""
-    newer = {r["href"] for rows in records for r in rows if stamp(r)[0] > since}
+    """{(collection, item)} whose files have a conversion, checksum or revision of one made
+    after `since`: in a manual rebuild, the items whose files were redone or whose store
+    metadata (sizes) changed."""
+    newer = {r["href"] for rows in records for r in rows if max(stamp(r)) > since}
     return {k for k, hrefs in files.items() if hrefs & newer}
 
 

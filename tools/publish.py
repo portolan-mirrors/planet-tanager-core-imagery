@@ -188,6 +188,26 @@ def collect_uploads(config: dict[str, str], root: Path = ROOT) -> list[Upload]:
     return uploads
 
 
+def missing_children(base: Path) -> list[str]:
+    """Item and child links of the catalog and collection documents whose targets are not in
+    the published directory: publishing them would link files that may not exist."""
+    import json
+    out = []
+    for doc in sorted(base.rglob("*.json")):
+        if doc.name not in ("catalog.json", "collection.json"):
+            continue
+        try:
+            links = json.loads(doc.read_text()).get("links", [])
+        except ValueError:
+            continue
+        for link in links:
+            href = link.get("href", "")
+            if link.get("rel") in ("item", "child") and "://" not in href:
+                if not (doc.parent / href).resolve().is_file():
+                    out.append(f"{doc.relative_to(base)} -> {href}")
+    return out
+
+
 def md5(path: Path) -> str:
     digest = hashlib.md5()  # noqa: S324 - matches S3 ETag, not a security use
     with path.open("rb") as handle:
@@ -448,6 +468,10 @@ def main() -> int:
 
     bucket, prefix = split_s3_uri(config["write_prefix"])
     uploads = collect_uploads(config)
+    broken = missing_children(ROOT / config["publish_dir"])
+    if broken:
+        sys.exit(f"{len(broken)} catalog links point at files this checkout does not have, e.g. "
+                 f"{broken[0]}: build the items first (tools/build_catalog.py), then publish")
     if not uploads:
         print(f"nothing under {config['publish_dir']}/ to publish",
               file=sys.stderr)
