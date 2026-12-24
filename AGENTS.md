@@ -55,7 +55,9 @@ SKILL=<portolan-thumbnails skill dir> PORT=<chiitiler port> tools/thumbnails.sh
 .venv/bin/python tools/sync.py init --confirm  # publish the baseline only now, after the catalog
 ```
 
-`tools/patch_store_attrs.py` rewrote two metadata attributes, and `tools/add_pyramids.py` added the overview pyramid in place, in the stores converted before the converter did both. A fresh conversion needs neither: `tools/convert_zarr.py` calls `tools/pyramid.py` on every new store.
+`tools/patch_store_attrs.py` rewrote two metadata attributes, `tools/add_pyramids.py` added the overview pyramid in place, `tools/fix_fill_values.py` set each array's Zarr `fill_value` to its CF `_FillValue`, and `tools/adopt_etags.py` recorded upstream ETags on the existing manifest and checksum rows, all in the stores and records made before the converter and the record writers did these. A fresh conversion needs none of them: `tools/convert_zarr.py` sets both fill values and calls `tools/pyramid.py`, and `tools/convert_all.py` and `tools/checksum_upstream.py` record the ETags.
+
+Planet can replace a file behind the same URL. `tools/sync.py` notices from its ETag, and `tools/convert_all.py` converts the new version into a new store, `<scene>_<product>.r2.zarr`, so a published store is never overwritten. Manifest and checksum rows carry a time stamp, and the current row of a store or file is the latest (`tools/upstream.py`).
 
 Run the conversion under a memory limit: one surface reflectance file needs about 7 GB.
 

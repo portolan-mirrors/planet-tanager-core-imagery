@@ -30,6 +30,7 @@ import threading
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from publish import aws_session, load_config, s3_client, split_s3_uri  # noqa: E402
+from upstream import latest, read_jsonl  # noqa: E402
 
 SCRATCH = pathlib.Path(os.environ.get("TANAGER_SCRATCH", "/scratch/tanager"))
 MANIFEST = ROOT / "work" / "zarr_manifest.jsonl"
@@ -65,6 +66,15 @@ def prepare(rel, item, objects, full_upload):
     from patch_store_attrs import GOOD_LONG_NAME
     from pyramid import add_pyramid, repair, store_size, unpyramid
     path = SCRATCH / "zarr" / rel
+    if not full_upload:
+        # A repair re-sends metadata computed from the local copy, so that copy must be the
+        # bucket's exactly: every object, levels included, by name and size.
+        from fix_fill_values import listing_local, listing_remote
+        cfg = load_config()
+        bucket, prefix = split_s3_uri(cfg["write_prefix"])
+        remote = listing_remote(s3_client(aws_session(cfg), cfg), bucket, f"{prefix}/{rel}".lstrip("/"))
+        if listing_local(path) != remote:
+            raise RuntimeError(f"{rel}: local copy differs from the bucket's; not repairing it")
     if full_upload:
         # A store with no completion record is rebuilt from scratch, even if an interrupted or
         # older run left a pyramid behind, so its levels always pass today's check.
@@ -130,7 +140,7 @@ def main():
     p.add_argument("--repair", action="store_true",
                    help="redo the stores already done: metadata repairs from tools/pyramid.py repair()")
     a = p.parse_args()
-    rows = {r["rel"]: r for r in map(json.loads, MANIFEST.read_text().splitlines())}
+    rows = latest(read_jsonl(MANIFEST.read_text()), "rel")
     done = {}
     if DONE.exists():
         for r in map(json.loads, DONE.read_text().splitlines()):

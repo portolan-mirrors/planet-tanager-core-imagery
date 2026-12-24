@@ -94,6 +94,11 @@ for ortho in (True, False):
             check(entry["spatial:shape"] == list(want.shape[1:]), f"{kind} {f}x: layout spatial:shape")
             check(entry["transform"]["scale"] == [2.0, 2.0], f"{kind} {f}x: relative scale")
             check("wavelength" in lv.coords and "fwhm" in lv.coords, f"{kind} {f}x: band coordinates")
+            arr = zarr.open_array(str(store / level_name(f) / "toa_radiance"), mode="r")
+            check(arr.fill_value == FILL, f"{kind} {f}x: Zarr fill_value {arr.fill_value} is not the CF fill {FILL}")
+            chunks = arr.chunks
+            check(all(c == min(256, n) for c, n in zip(chunks[1:], arr.shape[1:])) and chunks[0] == 1,
+                  f"{kind} {f}x: chunks {chunks} are not 1 band by min(256, side)")
             check(not [k for k in lv["toa_radiance"].attrs if k.startswith("spatial:")],
                   f"{kind} {f}x: the level cube carries level-0 spatial attributes")
             if ortho:

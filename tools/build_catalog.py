@@ -23,6 +23,8 @@ import urllib.request
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from upstream import latest, read_jsonl  # noqa: E402
 CAT = ROOT / "catalog"
 SRC = ROOT / "work" / "source"
 CFG = yaml.safe_load((ROOT / "tools" / "catalog_config.yaml").read_text())
@@ -97,6 +99,16 @@ def synced(pid):
     return CFG["synced"]
 
 
+def item_updated(pid, iid):
+    """When Planet last changed this item, or replaced one of its files: tools/sync.py records
+    it per item. Before that record exists, the collection's time."""
+    if STATE.exists():
+        rec = json.loads(STATE.read_text()).get("collections", {}).get(pid, {})
+        if iid in rec.get("item_updated", {}):
+            return rec["item_updated"][iid]
+    return synced(pid)
+
+
 def capture_years(items):
     years = sorted({i["properties"]["datetime"][:4] for i in items})
     return years[0] if len(years) == 1 else f"{years[0]}-{years[-1]}"
@@ -114,7 +126,7 @@ def load_checksums(url=None):
             text = r.read().decode()
     else:
         text = path.read_text()
-    return {r["href"]: r for r in map(json.loads, text.splitlines())}
+    return latest(read_jsonl(text), "href")
 
 
 def browser(url):
@@ -127,11 +139,8 @@ def load_manifest(url=None):
             text = r.read().decode()
     else:
         text = (ROOT / "work" / "zarr_manifest.jsonl").read_text()
-    out = {}
-    for line in text.splitlines():
-        r = json.loads(line)
-        out[r["href"]] = r
-    return out
+    # A file Planet replaced has rows for each conversion: the latest is the published one.
+    return latest(read_jsonl(text), "href")
 
 
 def levels_text(m):
@@ -216,12 +225,14 @@ DESCRIPTIONS = {
 SCENE_ID = re.compile(r"[0-9]{8}_[0-9]{6}_[0-9]{2}_[0-9a-f]{4}", re.ASCII)
 
 
-def build_item(src, cid, manifest, sums):
+def build_item(src, cid, manifest, sums, pid=None):
     # Scene ids become paths and Markdown; accept only Planet's id pattern.
     if not SCENE_ID.fullmatch(src["id"]):
         raise SystemExit(f"unexpected scene id {src['id']!r}: check Planet's STAC before syncing it")
     p = src["properties"]
     props = {k: p[k] for k in ITEM_PROPS if k in p}
+    if pid is not None:
+        props["updated"] = item_updated(pid, src["id"])
     assets = {}
     for key, a in sorted(src["assets"].items()):
         a = {k: v for k, v in a.items() if k not in ("eo:bands", "bands")} if a.get("type") == "application/x-hdf5" else dict(a)
@@ -378,7 +389,7 @@ def main():
         for f in sorted((SRC / pid).glob("*.json")):
             if f.name == "collection.json" or (keep is not None and f.stem not in keep):
                 continue
-            items.append(build_item(json.loads(f.read_text()), cid, manifest, sums))
+            items.append(build_item(json.loads(f.read_text()), cid, manifest, sums, pid))
         n_links = sum(1 for link in src["links"] if link["rel"] == "item")
         if keep is None:
             assert len(items) == n_links, (cid, len(items), n_links)

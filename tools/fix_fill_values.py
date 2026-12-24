@@ -1,0 +1,220 @@
+"""One-off migration: make each array's Zarr fill_value equal its CF _FillValue.
+
+The first conversions set only the CF attribute (-9999 for the float fields, 255 for the
+uint8 masks), so Zarr's own fill_value stayed NaN or 0. CF readers such as xarray were right,
+but a reader that takes nodata from fill_value (GDAL) would treat mask value 0 as nodata.
+tools/convert_zarr.py and tools/pyramid.py now set both.
+
+Per store, with its scratch copy under $TANAGER_SCRATCH/zarr:
+  1. the local copy must list exactly the bucket's objects (names and sizes);
+  2. a float array whose chunks are all stored gets the new fill_value in its zarr.json (no
+     stored value changes, and no chunk is missing to read differently);
+  3. any other array (the masks, whose all-zero chunks Zarr left out) is rewritten with the
+     new fill_value and every chunk stored, so its values are unchanged;
+  4. the root metadata is reconsolidated, the changed objects are uploaded (root last), the
+     bucket listing must then equal the local one, and the manifest row gets the new object
+     count, bytes and a `revised` time.
+
+Usage: fix_fill_values.py [--confirm] [--workers 6] [--limit N]
+       then: upload_zarr.py --confirm --manifests
+"""
+import argparse
+import base64
+import concurrent.futures as cf
+import json
+import math
+import os
+import pathlib
+import sys
+import threading
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from publish import aws_session, load_config, s3_client, split_s3_uri  # noqa: E402
+from upstream import WORK, latest, now, read_jsonl  # noqa: E402
+
+SCRATCH = pathlib.Path(os.environ.get("TANAGER_SCRATCH", "/scratch/tanager"))
+MANIFEST = WORK / "zarr_manifest.jsonl"
+DONE = WORK / "fill_fixed.jsonl"
+LOCK = threading.Lock()
+
+
+def cf_fill(meta):
+    """The CF _FillValue of an array's zarr.json as a number, or None (absent or NaN)."""
+    import numpy as np
+    v = meta.get("attributes", {}).get("_FillValue")
+    if v is None:
+        return None
+    if isinstance(v, str):  # xarray stores float fill values as base64 little-endian bytes
+        raw = base64.b64decode(v)
+        v = float(np.frombuffer(raw, dtype="<f8" if len(raw) == 8 else "<f4")[0])
+    if isinstance(v, float) and math.isnan(v):
+        return None
+    return v
+
+
+def same(a, b):
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError):
+        return False
+
+
+def complete(store, rel_dir, meta):
+    """Whether every chunk (or shard) of the array is stored."""
+    shape = meta["shape"]
+    grid = meta["chunk_grid"]["configuration"]["chunk_shape"]
+    want = math.prod(math.ceil(s / c) for s, c in zip(shape, grid)) if shape else 1
+    have = sum(1 for f in (store / rel_dir / "c").rglob("*") if f.is_file()) if (store / rel_dir / "c").exists() else 0
+    return have == want
+
+
+def listing_local(store):
+    return {(f.relative_to(store).as_posix(), f.stat().st_size) for f in store.rglob("*") if f.is_file()}
+
+
+def listing_remote(client, bucket, key0):
+    out = set()
+    for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=key0 + "/"):
+        for o in page.get("Contents", []):
+            out.add((o["Key"][len(key0) + 1:], o["Size"]))
+    return out
+
+
+def rewrite(store, rel_dir, fill):
+    """Rewrite one array with a new fill_value and every chunk stored; values unchanged."""
+    import numpy as np
+    import zarr
+    path = str(store / rel_dir)
+    old = zarr.open_array(path, mode="r")
+    data = old[...]
+    kw = dict(shape=old.shape, dtype=old.dtype, chunks=old.chunks, shards=old.shards,
+              filters=old.filters, compressors=old.compressors, serializer=old.serializer,
+              fill_value=fill, attributes=dict(old.attrs), dimension_names=old.metadata.dimension_names,
+              config={"write_empty_chunks": True})
+    new = zarr.create_array(path, overwrite=True, **kw)
+    new[...] = data
+    back = zarr.open_array(path, mode="r")[...]
+    if not np.array_equal(back, data, equal_nan=True):
+        raise RuntimeError(f"{rel_dir}: values changed in the rewrite")
+
+
+def fix(rel):
+    """Runs in a worker process. Returns (rel, changed paths) or (rel, None) if nothing to do."""
+    import zarr
+    store = SCRATCH / "zarr" / rel
+    patched, rewritten = [], []
+    for f in sorted(store.rglob("zarr.json")):
+        meta = json.loads(f.read_text())
+        if meta.get("node_type") != "array":
+            continue
+        want = cf_fill(meta)
+        if want is None or same(meta["fill_value"], want):
+            continue
+        d = f.parent.relative_to(store).as_posix()
+        if meta["data_type"].startswith("float") and complete(store, d, meta):
+            meta["fill_value"] = float(want)
+            f.write_text(json.dumps(meta, indent=2))
+            patched.append(d)
+        else:
+            rewrite(store, d, want)
+            rewritten.append(d)
+    if not patched and not rewritten:
+        return rel, None, None
+    zarr.consolidate_metadata(str(store))
+    return rel, patched, rewritten
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--confirm", action="store_true")
+    p.add_argument("--workers", type=int, default=6)
+    p.add_argument("--limit", type=int)
+    a = p.parse_args()
+    rows = list(latest(read_jsonl(MANIFEST.read_text()), "rel").values())
+    done = {r["rel"] for r in read_jsonl(DONE.read_text())} if DONE.exists() else set()
+    todo = [r for r in rows if r["rel"] not in done][: a.limit]
+    missing = [r["rel"] for r in todo if not (SCRATCH / "zarr" / r["rel"]).exists()]
+    if missing:
+        raise SystemExit(f"{len(missing)} stores are not under {SCRATCH}/zarr, e.g. {missing[0]}")
+    print(f"{len(rows)} stores, {len(done)} done, {len(todo)} to do", flush=True)
+    if not a.confirm:
+        return 0
+    cfg = load_config()
+    bucket, prefix = split_s3_uri(cfg["write_prefix"])
+    session = aws_session(cfg)
+    local = threading.local()
+
+    def client():
+        if not hasattr(local, "c"):
+            with LOCK:
+                local.c = s3_client(session, cfg)
+        return local.c
+
+    def key0(rel):
+        return f"{prefix}/{rel}".lstrip("/")
+
+    # 1. every local copy must be the bucket's, before anything changes
+    def check(rel):
+        if listing_local(SCRATCH / "zarr" / rel) != listing_remote(client(), bucket, key0(rel)):
+            raise RuntimeError(f"{rel}: local copy differs from the bucket's")
+        return rel
+    fails = 0
+    ok = []
+    with cf.ThreadPoolExecutor(8) as ex:
+        for f in cf.as_completed([ex.submit(check, r["rel"]) for r in todo]):
+            try:
+                ok.append(f.result())
+            except Exception as e:  # noqa: BLE001
+                fails += 1
+                print("FAIL", e, flush=True)
+
+    def ship(res):
+        rel, patched, rewritten = res
+        store = SCRATCH / "zarr" / rel
+        if patched is not None:
+            files = [store / d / "zarr.json" for d in patched]
+            for d in rewritten:
+                files += [f for f in (store / d).rglob("*") if f.is_file()]
+            for f in files + [store / "zarr.json"]:
+                ct = "application/json" if f.name.endswith(".json") else "application/octet-stream"
+                client().upload_file(str(f), bucket, f"{key0(rel)}/{f.relative_to(store).as_posix()}",
+                                     ExtraArgs={"ContentType": ct})
+        here = listing_local(store)
+        if here != listing_remote(client(), bucket, key0(rel)):
+            raise RuntimeError(f"{rel}: bucket listing differs after the upload")
+        rec = {"rel": rel, "objects": len(here), "bytes": sum(s for _n, s in here),
+               "patched": patched or [], "rewritten": rewritten or []}
+        with LOCK, DONE.open("a") as fh:
+            fh.write(json.dumps(rec) + "\n")
+        return rec
+
+    with cf.ProcessPoolExecutor(a.workers) as pool, cf.ThreadPoolExecutor(2) as up:
+        ups = []
+        for f in cf.as_completed([pool.submit(fix, rel) for rel in ok]):
+            try:
+                ups.append(up.submit(ship, f.result()))
+            except Exception as e:  # noqa: BLE001
+                fails += 1
+                print("FAIL fix", e, flush=True)
+        for i, u in enumerate(cf.as_completed(ups), 1):
+            try:
+                rec = u.result()
+                if i % 50 == 0:
+                    print(i, rec["rel"], flush=True)
+            except Exception as e:  # noqa: BLE001
+                fails += 1
+                print("FAIL upload", e, flush=True)
+    # 4. record the new sizes in the manifest
+    recs = {r["rel"]: r for r in read_jsonl(DONE.read_text())} if DONE.exists() else {}
+    stamp = now()
+    for r in rows:
+        d = recs.get(r["rel"])
+        if d and (r["objects"], r["bytes"]) != (d["objects"], d["bytes"]):
+            r.update(objects=d["objects"], bytes=d["bytes"], revised=stamp)
+    MANIFEST.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    print(f"finished, {fails} failures; {len(recs)} stores done", flush=True)
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -21,6 +21,7 @@ the CF _FillValue, so xarray reads it as NaN.
 """
 import argparse
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -120,6 +121,9 @@ def build(src, item_id, asset_key, href):
         fv = d.attrs.get("_FillValue")
         if fv is not None:
             enc["_FillValue"] = np.asarray(fv).astype(arr.dtype).item()
+            # Zarr's own fill_value is the same sentinel, so readers that take nodata from
+            # it (GDAL) agree with CF readers, and an omitted chunk means that sentinel.
+            enc["fill_value"] = enc["_FillValue"]
         if name == "time":
             attrs["units"] = "seconds since 1970-01-01T00:00:00Z"
             attrs["long_name"] = "pixel acquisition time (UTC)"
@@ -209,7 +213,8 @@ def build(src, item_id, asset_key, href):
         encoding[name] = enc
     for c in ("latitude", "longitude"):
         if c in ds:
-            encoding[c] = {"chunks": (min(ny, 512), min(nx, 512)), "compressors": [COMPRESSOR], "_FillValue": FILL}
+            encoding[c] = {"chunks": (min(ny, 512), min(nx, 512)), "compressors": [COMPRESSOR],
+                          "_FillValue": FILL, "fill_value": FILL}
     ds.attrs = gattrs
     f.close()
     meta = {"kind": kind, "variables": stats, "crs": gattrs["proj:code"],
@@ -227,6 +232,13 @@ def main(argv=None):
     p.add_argument("--asset", required=True)
     p.add_argument("--href", required=True)
     a = p.parse_args(argv)
+    # A trailing slash would put the temporary store inside the destination, and only a
+    # Zarr store (or nothing) may be replaced.
+    a.dst = os.path.normpath(a.dst)
+    if not a.dst.endswith(".zarr"):
+        raise SystemExit(f"destination must end in .zarr: {a.dst}")
+    if os.path.exists(a.dst) and not os.path.exists(os.path.join(a.dst, "zarr.json")):
+        raise SystemExit(f"{a.dst} exists and is not a Zarr store: not replacing it")
     ds, enc, meta = build(a.src, a.item, a.asset, a.href)
     tmp = a.dst + ".partial"
     shutil.rmtree(tmp, ignore_errors=True)

@@ -17,7 +17,23 @@ CFG = yaml.safe_load((ROOT / "tools" / "catalog_config.yaml").read_text())
 PUB = CFG["public_base"]
 TITLE = "Planet Tanager Core Imagery"
 # The store the root quickstart reads.
-QUICK = f"{PUB}/data/20241004_081921_28_4001/20241004_081921_28_4001_ortho_sr.zarr"
+QUICK_SCENE = "20241004_081921_28_4001"
+QUICK = f"{PUB}/data/{QUICK_SCENE}/{QUICK_SCENE}_ortho_sr.zarr"
+
+
+def quick_where(cols):
+    """Where the quickstart scene is now: the themes that list it, and whether its item still
+    links the quickstart's store. The store itself stays published either way."""
+    holders = [(cid, col) for cid, (col, items, _p) in cols.items() if any(i["id"] == QUICK_SCENE for i in items)]
+    if not holders:
+        return ", which Planet no longer lists; its store stays published"
+    links = " and ".join(f"[{col['title']}]({cid}/README.md)" for cid, col in holders)
+    item = next(i for i in cols[holders[0][0]][1] if i["id"] == QUICK_SCENE)
+    href = item["assets"].get("ortho_sr_zarr", {}).get("href")
+    if href == QUICK:
+        return f", in {links}"
+    return (f", in {links}. Planet has since replaced or withdrawn its surface reflectance file, so the item "
+            "no longer links this store, which stays published")
 
 
 def browser(url):
@@ -172,7 +188,7 @@ spectrum = ds.surface_reflectance.sel(x=622665, y=3907005, method="nearest").com
 print(spectrum.sel(wavelength=[450, 550, 860, 1650, 2200], method="nearest").values.round(3))
 ```
 
-The point is in UTM zone 37N (EPSG:32637), in the scene near Deir ez-Zor, Syria{', in [GHGs and Other Gases](ghg-plumes/README.md)' if QUICK in allz else ', which Planet no longer lists; its store stays published'}. The query prints `[0.135 0.241 0.371 0.419 0.368]`.
+The point is in UTM zone 37N (EPSG:32637), in the scene near Deir ez-Zor, Syria{quick_where(cols)}. The query prints `[0.135 0.241 0.371 0.419 0.368]`.
 
 Every store also has an overview pyramid of its main cube, in groups `overview_2x`, `overview_4x` and `overview_8x` (averages over 2x2, 4x4 and 8x8 pixels, fill value skipped, `wavelength` and `fwhm` on every level), declared in the root `multiscales` attribute. A band map from the 4x level:
 
@@ -271,7 +287,7 @@ def collection_readme(cid, col, items, cols, pid):
 
 {plain(col['description'].split('. This collection mirrors')[0])}. This collection mirrors Planet's [{cc['title']}]({CFG['upstream_browser']}{pid}/collection.json) collection from its open [Tanager Core Imagery]({CFG['upstream_browser']}catalog.json) release. {theme}
 
-It holds {len(items)} scenes acquired from {min(i['properties']['datetime'] for i in items)[:10]} to {max(i['properties']['datetime'] for i in items)[:10]}. {("Planet describes the places as " + "; ".join(places[:8]) + (f"; and {len(places) - 8} more" if len(places) > 8 else "") + ".") if places else ""} {shared} Their Zarr stores, {len(z)} of them and {gb(sum(z.values()))} in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: {', '.join(f'{n} {plain(m.replace("_", " "))}' for m, n in modes.most_common())}.
+It holds {len(items)} scenes acquired from {min(i['properties']['datetime'] for i in items)[:10]} to {max(i['properties']['datetime'] for i in items)[:10]}. {("Planet describes the places as " + "; ".join(places[:8]) + (f"; and {len(places) - 8} more" if len(places) > 8 else "") + ".") if places else ""} {shared} Their Zarr stores, {len(z)} of them and {gb(sum(z.values()))} in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes ([defined in the agent guide](../AGENTS.md#imaging-modes)): {', '.join(f'{n} {plain(m.replace("_", " "))}' for m, n in modes.most_common())}.
 
 ## Scenes
 
@@ -354,7 +370,8 @@ def collection_agents(cid, col, items, cols, pid):
              else "       assets.ortho_sr_zarr.href AS ortho_sr",
              f"FROM read_parquet('{url}')",
              "ORDER BY datetime;",
-             "```", ""]
+             "```", "",
+             f"It returns `{len(items)}` rows, one per scene.", ""]
     lines += ["## Projections", "",
               "Each ortho store is in the UTM zone of its scene. In this collection: "
               + ", ".join(f"`{c}` ({n} scene{'s' if n > 1 else ''})" for c, n in crs.most_common()) + ".", ""]

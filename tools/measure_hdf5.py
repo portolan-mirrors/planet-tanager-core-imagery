@@ -1,27 +1,21 @@
 """Measure the HDF5 assets of the crawled STAC with HEAD requests.
 
 Reads work/source/ (tools/crawl_source.py) and writes work/hdf5_sizes.csv with one row per
-(collection, item, asset): collection, item, asset, href, bytes. Prints totals per asset key
+(collection, item, asset): collection, item, asset, href, bytes, and each file's ETag and size
+to work/upstream_heads.json. Prints totals per asset key
 and per collection, and the size of the unique files, since a scene filed in two collections
 lists the same HDF5 twice.
 
 Usage: measure_hdf5.py
 """
 import collections
-import concurrent.futures as cf
 import csv
 import json
 import pathlib
 import sys
-import urllib.request
 
-WORK = pathlib.Path(__file__).resolve().parent.parent / "work"
-
-
-def head(row):
-    req = urllib.request.Request(row[3], method="HEAD")
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return (*row, int(resp.headers["Content-Length"]))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from upstream import WORK, load_heads, sweep, write_heads  # noqa: E402
 
 
 def main():
@@ -35,8 +29,10 @@ def main():
                 rows.append((it["collection"], it["id"], key, a["href"]))
     # A scene filed in two collections lists the same file twice: HEAD each file once.
     unique = sorted({r[3] for r in rows})
-    with cf.ThreadPoolExecutor(16) as ex:
-        size = dict(zip(unique, ex.map(lambda h: head((None, None, None, h))[4], unique)))
+    heads = sweep(unique)
+    # The ETags let tools/convert_all.py notice a file Planet replaced behind the same href.
+    write_heads({**load_heads(), **heads})
+    size = {h: v["size"] for h, v in heads.items()}
     out = [(*r, size[r[3]]) for r in rows]
     with open(WORK / "hdf5_sizes.csv", "w", newline="") as fh:
         w = csv.writer(fh)

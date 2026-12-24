@@ -2,9 +2,10 @@
 """Run every documented query in catalog/**/*.md against the published data.
 
 Each ```python block runs in a fresh interpreter and each ```sql block runs in DuckDB with
-httpfs. A block fails when it errors, or when a SQL block returns no rows. When the prose right
-after a block says it "prints `X`", the block's output must contain X, so a stated result is a
-checked claim. Put `<!-- query: skip -->` on the line before a fence to exempt a fragment.
+httpfs. A block fails when it errors, or when a SQL block returns no rows. Every block states its
+result in the prose right after it, and the test checks it: "prints `X`" means the output
+contains X, and "returns `N` rows" means a SQL block returns exactly N rows. A block with no
+stated result fails. Put `<!-- query: skip -->` on the line before a fence to exempt a fragment.
 
 Needs network access and: xarray, zarr, dask, fsspec, aiohttp, pyproj, numpy, duckdb.
 
@@ -19,6 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 # The prose after a block is a lookahead, so it never swallows the next block.
 BLOCK = re.compile(r"(<!-- query: skip -->\n)?```(python|sql)\n(.*?)```(?=(.{0,400}))", re.S)
 PRINTS = re.compile(r"prints `([^`]+)`")
+ROWS = re.compile(r"returns `([0-9]+)` rows?")
 
 
 def run_python(code):
@@ -45,6 +47,10 @@ def main(argv):
             ran += 1
             where = f"{f.relative_to(ROOT)}: {lang} block starting {code.strip().splitlines()[0][:60]!r}"
             expect = PRINTS.search(after)
+            nrows = ROWS.search(after) if lang == "sql" else None
+            if not expect and not nrows:
+                failures.append(f"{where}: states no result (\"prints `...`\" or \"returns `N` rows\")")
+                continue
             try:
                 if lang == "python":
                     r = run_python(code)
@@ -56,6 +62,9 @@ def main(argv):
                     rows = run_sql(code)
                     if not rows:
                         failures.append(f"{where}: no rows")
+                        continue
+                    if nrows and len(rows) != int(nrows.group(1)):
+                        failures.append(f"{where}: expected {nrows.group(1)} rows, got {len(rows)}")
                         continue
                     out = repr(rows)
                 if expect and expect.group(1) not in out:

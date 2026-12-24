@@ -1,17 +1,20 @@
 """Keep the mirror in step with Planet's Tanager STAC. Run by .github/workflows/sync.yml.
 
 State lives in the bucket at data/sync_state.json, next to the Zarr manifest:
-  probe        the ETag of Planet's catalog.json and of each collection.json at the last check
-  collections  per Planet collection: `synced` (when it last changed) and the sha256 of each
-               item's JSON at that time
+  probe        the ETag of Planet's catalog.json and of each collection.json, as served to
+               the crawl the state describes
+  assets       the ETag of every Planet file the items link (HDF5, COGs, masks)
+  collections  per Planet collection: `synced` (when it last changed), the sha256 of each
+               item's JSON at that time, and `item_updated`, when each item last changed
   pending      true while new scenes are only partly converted
 
 Commands:
   probe            10 HEAD requests. Prints changed=true when an ETag moved, a collection
                    appeared, or a conversion is pending. Writes it to $GITHUB_OUTPUT too.
-  run [--confirm]  crawl Planet's STAC, hash every item, and find the collections whose items were
-                   added, removed or edited. Without --confirm it prints what is due and why and
-                   changes nothing. With it, it converts the new HDF5 files to Zarr (at most
+  run [--confirm]  crawl Planet's STAC, hash every item, HEAD every file the items link, and find
+                   the collections whose items were added, removed or edited, or whose files
+                   Planet replaced behind the same href (a changed ETag). Without --confirm it prints what is due and why and
+                   changes nothing. With it, it converts the new and replaced HDF5 files to Zarr (at most
                    --max-convert per run, one at a time, uploading and deleting each), records
                    the checksums of the new upstream assets, and once every new file is converted
                    rebuilds the catalog, re-renders the changed collections' visuals, runs the
@@ -34,14 +37,15 @@ import shutil
 import subprocess
 import sys
 import urllib.error
-import urllib.parse
 import urllib.request
 
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+from convert_all import stale_hrefs  # noqa: E402
 from publish import aws_session, load_config, s3_client, split_s3_uri  # noqa: E402
+from upstream import asset_hrefs, load_heads, sweep, write_heads  # noqa: E402
 
 WORK = ROOT / "work"
 SRC = WORK / "source"
@@ -128,9 +132,48 @@ def item_hashes():
     return out
 
 
-def collection_urls():
-    cat = json.loads((SRC / "catalog.json").read_text())
-    return [urllib.parse.urljoin(PLANET, link["href"]) for link in cat["links"] if link["rel"] == "child"]
+def crawl_probe():
+    """The ETags of the catalog and collection documents the last crawl saved, recorded by
+    tools/crawl_source.py from the same responses, so they always describe that snapshot."""
+    return json.loads((SRC / "etags.json").read_text())
+
+
+def item_files():
+    """{(planet collection, item id): set of Planet file hrefs} from work/source."""
+    out = {}
+    for d in sorted(p for p in SRC.iterdir() if p.is_dir()):
+        for f in d.glob("*.json"):
+            if f.name != "collection.json":
+                doc = json.loads(f.read_text())
+                out[(d.name, doc["id"])] = {a["href"] for a in doc.get("assets", {}).values()}
+    return out
+
+
+def replaced_files(state, heads):
+    """Hrefs whose ETag differs from the one recorded at the last sync."""
+    old = state.get("assets") or {}
+    return sorted(h for h, v in heads.items() if h in old and old[h] != v["etag"])
+
+
+def touched_items(state, hashes, replaced, files):
+    """{planet collection: item ids added, edited, or with a replaced file}."""
+    out = {}
+    rep = set(replaced)
+    for pid, new in hashes.items():
+        old = state["collections"].get(pid, {}).get("items", {})
+        ids = {i for i, h in new.items() if old.get(i) != h}
+        ids |= {i for i in new if files.get((pid, i), set()) & rep}
+        if ids:
+            out[pid] = ids
+    return out
+
+
+def item_updated(old_rec, hashes, touched, stamp, default):
+    """Each item's last-change time: now for a touched item, else what was recorded, else
+    the collection's previous `synced` (or default)."""
+    old = old_rec.get("item_updated", {}) if old_rec else {}
+    base = old_rec.get("synced", default) if old_rec else default
+    return {i: stamp if i in touched else old.get(i, base) for i in sorted(hashes)}
 
 
 def run(cmd, **kw):
@@ -170,18 +213,22 @@ def cmd_probe(_a):
     return 0
 
 
-def diff(state, hashes):
-    """Collections whose items changed, as {planet id: reason}, and Planet collections we do not list."""
+def diff(state, hashes, replaced=(), files=None):
+    """Collections whose items changed or whose files Planet replaced, as {planet id: reason},
+    and Planet collections we do not list."""
     due = {}
+    rep = set(replaced)
+    files = files or {}
     for pid in CFG["collections"]:
         old = state["collections"].get(pid, {}).get("items", {})
         new = hashes.get(pid, {})
         added = sorted(set(new) - set(old))
         removed = sorted(set(old) - set(new))
         edited = sorted(i for i in set(old) & set(new) if old[i] != new[i])
-        if added or removed or edited:
-            due[pid] = f"{len(added)} added, {len(removed)} removed, {len(edited)} edited " \
-                       f"({', '.join((added + removed + edited)[:5])})"
+        swapped = sorted(i for i in new if files.get((pid, i), set()) & rep)
+        if added or removed or edited or swapped:
+            due[pid] = f"{len(added)} added, {len(removed)} removed, {len(edited)} edited, " \
+                       f"{len(swapped)} with replaced files ({', '.join((added + removed + edited + swapped)[:5])})"
     unlisted = sorted(set(hashes) - set(CFG["collections"]))
     return due, unlisted
 
@@ -205,9 +252,9 @@ def fetch_work_files():
 
 
 def unconverted():
+    """HDF5 files with no store converted from their current version (tools/convert_all.py)."""
     import csv
-    have = {json.loads(line)["href"] for line in (WORK / "zarr_manifest.jsonl").read_text().splitlines()}
-    return sorted({r["href"] for r in csv.DictReader((WORK / "hdf5_sizes.csv").open())} - have)
+    return stale_hrefs({r["href"] for r in csv.DictReader((WORK / "hdf5_sizes.csv").open())})
 
 
 def cmd_run(a):
@@ -220,22 +267,31 @@ def cmd_run(a):
                          "sync-patch artifact to main first")
     run([PY, "tools/crawl_source.py"])
     hashes = item_hashes()
-    due, unlisted = diff(state, hashes)
+    unlisted = sorted(set(hashes) - set(CFG["collections"]))
     for pid in unlisted:
         print(f"NOTICE: Planet lists a collection this catalog does not: {pid}. Review it and add it to "
               "tools/catalog_config.yaml by hand. It is left out of this run.")
         shutil.rmtree(SRC / pid)  # nothing downstream may measure, convert or checksum it
+        hashes.pop(pid)
+    heads = sweep(asset_hrefs())
+    write_heads({**load_heads(), **heads})
+    replaced = replaced_files(state, heads)
+    for h in replaced:
+        print(f"replaced upstream: {h}")
+    files = item_files()
+    due, _ = diff(state, hashes, replaced, files)
     for pid, why in due.items():
         print(f"due: {pid}: {why}")
     if a.force:
         due = {pid: "forced" for pid in CFG["collections"]}
-    probe = current_probe([PLANET] + collection_urls())
+    probe = crawl_probe()
     output(due=",".join(CFG["collections"][p].get("id", p) for p in due) or "none")
     if not a.confirm:
         print("dry run: nothing converted or published")
         return 0
     if not due:
-        state.update(probe=probe, last_check=now(), pending=False)
+        state.update(probe=probe, last_check=now(), pending=False,
+                     assets={h: v["etag"] for h, v in heads.items()})
         put_state(state)
         print("nothing changed")
         return 0
@@ -258,9 +314,14 @@ def cmd_run(a):
     run([PY, "tools/checksum_upstream.py", "--workers", "8"])  # the new COGs and masks
     run([PY, "tools/upload_zarr.py", "--confirm", "--manifests"])
     stamp = now()
+    touched = touched_items(state, hashes, replaced, files)
     for pid in due:
-        state["collections"][pid] = {"synced": stamp, "items": hashes.get(pid, {})}
-    state.update(probe=probe, last_check=stamp, pending=False)
+        old = state["collections"].get(pid)
+        state["collections"][pid] = {
+            "synced": stamp, "items": hashes.get(pid, {}),
+            "item_updated": item_updated(old, hashes.get(pid, {}), touched.get(pid, set()), stamp, CFG["synced"])}
+    state.update(probe=probe, last_check=stamp, pending=False,
+                 assets={h: v["etag"] for h, v in heads.items()})
     STATE.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
     cids = [CFG["collections"][p].get("id", p) for p in due]
     run([PY, "tools/build_catalog.py"])
@@ -288,19 +349,32 @@ def cmd_init(a):
         put_state(state)
         return 0
     hashes = item_hashes()
-    probe = current_probe([PLANET] + collection_urls())
-    old = (remote_state() or {}).get("collections", {})
+    probe = crawl_probe()
+    heads = sweep(asset_hrefs())
+    write_heads({**load_heads(), **heads})
+    remote = remote_state() or {}
+    old = remote.get("collections", {})
     stamp = now()
+    replaced = replaced_files(remote, heads) if remote else []
+    files = item_files()
+    touched = touched_items({"collections": old}, hashes, replaced, files)
+
+    def changed(pid):
+        return pid in touched or set(old.get(pid, {}).get("items", {})) != set(hashes.get(pid, {}))
 
     def synced(pid):
-        # Keep a collection's time while its items are as last synced; a changed one is new now.
+        # Keep a collection's time while its items and files are as last synced.
         rec = old.get(pid)
         if rec is None:
             return CFG["synced"]
-        return rec["synced"] if rec.get("items") == hashes.get(pid, {}) else stamp
+        return stamp if changed(pid) else rec["synced"]
 
     state = {"probe": probe, "last_check": stamp, "pending": False,
-             "collections": {pid: {"synced": synced(pid), "items": hashes.get(pid, {})}
+             "assets": {h: v["etag"] for h, v in heads.items()},
+             "collections": {pid: {"synced": synced(pid), "items": hashes.get(pid, {}),
+                                   "item_updated": item_updated(old.get(pid), hashes.get(pid, {}),
+                                                                touched.get(pid, set()) if pid in old else set(),
+                                                                stamp, CFG["synced"])}
                              for pid in CFG["collections"]}}
     STATE.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
     print(f"wrote {STATE.relative_to(ROOT)}: {sum(map(len, hashes.values()))} items. Build and publish, "

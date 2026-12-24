@@ -26,6 +26,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from convert_zarr import ATTRIBUTION  # noqa: E402
 from publish import aws_session, load_config, s3_client, split_s3_uri  # noqa: E402
+from upstream import latest, now, read_jsonl  # noqa: E402
 
 GOOD_LONG_NAME = ("Planet's good_wavelengths flag from the HDF5 attribute of the same name (1 = good); "
                   "Planet does not document the criterion")
@@ -62,7 +63,7 @@ def main():
     cfg = load_config()
     bucket, prefix = split_s3_uri(cfg["write_prefix"])
     pub = cfg["public_base"]
-    rows = {r["rel"]: r for r in map(json.loads, (ROOT / "work" / "zarr_manifest.jsonl").read_text().splitlines())}
+    rows = latest(read_jsonl((ROOT / "work" / "zarr_manifest.jsonl").read_text()), "rel")
     client = s3_client(aws_session(cfg), cfg) if a.confirm else None
 
     def one(rel):
@@ -103,17 +104,18 @@ def resize(client, bucket, prefix, rows, workers):
     with cf.ThreadPoolExecutor(workers) as ex:
         sizes = {rel: (n, b) for rel, n, b in ex.map(listing, sorted(rows))}
     changed = 0
-    lines = []
-    for line in (ROOT / "work" / "zarr_manifest.jsonl").read_text().splitlines():
-        r = json.loads(line)
-        n, b = sizes.get(r["rel"], (r["objects"], r["bytes"]))
+    # Only the current row of each store is checked and resized; a row a later one
+    # supersedes describes a store as it was and is kept as it is.
+    cur = latest(read_jsonl((ROOT / "work" / "zarr_manifest.jsonl").read_text()), "rel")
+    stamp = now()
+    for rel, r in cur.items():
+        n, b = sizes.get(rel, (r["objects"], r["bytes"]))
         if n != r["objects"]:
-            raise SystemExit(f"{r['rel']}: {n} objects in the bucket, {r['objects']} in the manifest")
+            raise SystemExit(f"{rel}: {n} objects in the bucket, {r['objects']} in the manifest")
         if b != r["bytes"]:
-            r["bytes"] = b
+            r.update(bytes=b, revised=stamp)  # revised: the merge on publish prefers this row
             changed += 1
-        lines.append(json.dumps(r))
-    (ROOT / "work" / "zarr_manifest.jsonl").write_text("\n".join(lines) + "\n")
+    (ROOT / "work" / "zarr_manifest.jsonl").write_text("".join(json.dumps(r) + "\n" for r in cur.values()))
     print(f"updated bytes of {changed} manifest rows")
 
 

@@ -1,12 +1,17 @@
 """Download every unique Tanager HDF5 asset, convert it to Zarr v3, and record a manifest.
 
-Reads work/hdf5_sizes.csv (from tools/measure_hdf5.py). For each unique HDF5 href:
-  1. download it to $SCRATCH/h5/ (curl, resumable),
+Reads work/hdf5_sizes.csv and work/upstream_heads.json (from tools/measure_hdf5.py). For each
+unique HDF5 href:
+  1. download it to $SCRATCH/h5/ (curl, resumable), checking that its ETag held throughout,
   2. run tools/convert_zarr.py into $SCRATCH/zarr/data/<item>/<item>_<product>.zarr,
-  3. append the converter's JSON summary to work/zarr_manifest.jsonl,
+  3. append the converter's JSON summary, with the file's `source_etag` and the `converted`
+     time, to work/zarr_manifest.jsonl,
   4. delete the HDF5.
-Rerunning skips hrefs already in the manifest whose store exists locally or is listed in
-work/zarr_uploaded.txt. Upload is a separate step
+An href is done when its latest manifest row was converted from the file's current ETag and
+its store exists locally or is listed in work/zarr_uploaded.txt. When Planet replaces a file
+behind the same href, its ETag changes and it is converted again, into a new store
+`<item>_<product>.r<N>.zarr`: the published store is never overwritten while readers use it,
+and the catalog moves to the new one when it is rebuilt. Upload is a separate step
 (tools/upload_zarr.py), so conversion does not depend on Source Cooperative credentials.
 
 Usage: convert_all.py [--workers N] [--only COLLECTION] [--limit N]
@@ -21,6 +26,9 @@ import pathlib
 import subprocess
 import sys
 import threading
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from upstream import head, latest, load_heads, now, read_jsonl  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRATCH = pathlib.Path(os.environ.get("TANAGER_SCRATCH", "/scratch/tanager"))
@@ -38,37 +46,61 @@ def product(asset_key):
     return asset_key.removesuffix("_hdf5")
 
 
-def zarr_rel(item, asset_key):
-    return f"data/{item}/{item}_{product(asset_key)}.zarr"
+def manifest_rows():
+    return read_jsonl(MANIFEST.read_text()) if MANIFEST.exists() else []
 
 
-def done_hrefs():
-    if not MANIFEST.exists():
-        return set()
+def zarr_rel(item, asset_key, used=frozenset()):
+    """The store path: the plain name for a first conversion, then .r2, .r3 ... for a
+    replacement, so no store path is ever reused."""
+    base = f"data/{item}/{item}_{product(asset_key)}"
+    rel, n = f"{base}.zarr", 1
+    while rel in used:
+        n += 1
+        rel = f"{base}.r{n}.zarr"
+    return rel
+
+
+def is_current(row, heads, uploaded):
+    """Whether a manifest row is a finished conversion of the file Planet serves now."""
+    if row is None:
+        return False
+    if not ((SCRATCH / "zarr" / row["rel"]).exists() or row["rel"] in uploaded):
+        return False
+    h = heads.get(row["href"])
+    return h is None or row.get("source_etag") == h["etag"]
+
+
+def stale_hrefs(hrefs, rows=None, heads=None):
+    """The hrefs that need a conversion: never converted, or replaced upstream since."""
+    rows = manifest_rows() if rows is None else rows
+    heads = load_heads() if heads is None else heads
     uploaded = set(UPLOADED.read_text().split()) if UPLOADED.exists() else set()
-    # Only the latest row for each store path describes what is there now.
-    latest = {}
-    for line in MANIFEST.read_text().splitlines():
-        r = json.loads(line)
-        latest[r["rel"]] = r
-    return {r["href"] for r in latest.values()
-            if (SCRATCH / "zarr" / r["rel"]).exists() or r["rel"] in uploaded}
+    cur = latest(rows, "href")
+    return sorted(h for h in set(hrefs) if not is_current(cur.get(h), heads, uploaded))
 
 
-def job(row):
-    item, key, href, size = row["item"], row["asset"], row["href"], int(row["bytes"])
+def download(href, h5):
+    """Download href to h5 and return its ETag, retrying until the file's ETag is the same
+    before and after, so the bytes are all from one version of the file."""
+    for attempt in range(3):
+        before = head(href)
+        h5.unlink(missing_ok=True)
+        subprocess.run(["curl", "-sSf", "--retry", "5", "-o", str(h5), href], check=False)
+        if h5.exists() and h5.stat().st_size == before["size"] and head(href)["etag"] == before["etag"]:
+            return before
+        h5.unlink(missing_ok=True)
+    raise RuntimeError(f"download failed: {href}")
+
+
+def job(row, rel):
+    item, key, href = row["item"], row["asset"], row["href"]
     h5 = SCRATCH / "h5" / href.rsplit("/", 1)[1]
-    rel = zarr_rel(item, key)
     dst = SCRATCH / "zarr" / rel
     dst.parent.mkdir(parents=True, exist_ok=True)
     h5.parent.mkdir(parents=True, exist_ok=True)
-    for attempt in range(3):
-        subprocess.run(["curl", "-sSf", "--retry", "5", "-C", "-", "-o", str(h5), href], check=False)
-        if h5.exists() and h5.stat().st_size == size:
-            break
-        h5.unlink(missing_ok=True)
-    else:
-        raise RuntimeError(f"download failed: {href}")
+    src = download(href, h5)
+    size = src["size"]
     # The file is on disk anyway: record its checksum so checksum_upstream.py need not
     # stream it a second time.
     digest = hashlib.sha256()
@@ -76,22 +108,18 @@ def job(row):
         while chunk := fh.read(8 << 20):
             digest.update(chunk)
     with LOCK, CHECKSUMS.open("a") as fh:
-        fh.write(json.dumps({"href": href, "size": size, "checksum": "1220" + digest.hexdigest()}) + "\n")
+        fh.write(json.dumps({"href": href, "size": size, "checksum": "1220" + digest.hexdigest(),
+                             "etag": src["etag"], "checked": now()}) + "\n")
     res = subprocess.run([str(PY), "-I", str(ROOT / "tools" / "convert_zarr.py"), str(h5), str(dst),
                           "--item", item, "--asset", key, "--href", href],
                          capture_output=True, text=True)
     if res.returncode:
         raise RuntimeError(f"convert failed {href}: {res.stderr[-2000:]}")
     meta = json.loads(res.stdout.strip().splitlines()[-1])
-    meta.update({"item": item, "asset": key, "href": href, "source_bytes": size, "rel": rel})
-    with LOCK:
-        with MANIFEST.open("a") as fh:
-            fh.write(json.dumps(meta) + "\n")
-        # A reconversion (Planet replaced the file behind an existing scene and product) must
-        # be uploaded again, so forget that this path was uploaded.
-        if UPLOADED.exists():
-            kept = [r for r in UPLOADED.read_text().split() if r != rel]
-            UPLOADED.write_text("".join(f"{r}\n" for r in kept))
+    meta.update({"item": item, "asset": key, "href": href, "source_bytes": size, "rel": rel,
+                 "source_etag": src["etag"], "converted": now()})
+    with LOCK, MANIFEST.open("a") as fh:
+        fh.write(json.dumps(meta) + "\n")
     h5.unlink()
     return rel, meta["bytes"]
 
@@ -110,13 +138,18 @@ def main():
             continue
         seen.add(r["href"])
         rows.append(r)
-    skip = done_hrefs()
-    pending = [r for r in rows if r["href"] not in skip]
+    stale = set(stale_hrefs([r["href"] for r in rows]))
+    pending = [r for r in rows if r["href"] in stale]
     todo = pending[: a.limit]
+    used = {r["rel"] for r in manifest_rows()}
+    rels = {}
+    for r in todo:  # assigned up front, so parallel jobs never pick the same new path
+        rels[r["href"]] = zarr_rel(r["item"], r["asset"], used)
+        used.add(rels[r["href"]])
     print(f"{len(rows)} unique hdf5, {len(rows) - len(pending)} done, {len(todo)} to do", flush=True)
     fails = 0
     with cf.ThreadPoolExecutor(a.workers) as ex:
-        futs = {ex.submit(job, r): r for r in todo}
+        futs = {ex.submit(job, r, rels[r["href"]]): r for r in todo}
         for i, f in enumerate(cf.as_completed(futs), 1):
             try:
                 rel, b = f.result()

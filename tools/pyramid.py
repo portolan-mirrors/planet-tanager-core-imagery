@@ -146,10 +146,10 @@ def add_pyramid(path):
         enc = {cube: {"chunks": (1, min(CHUNK, lny), min(CHUNK, lnx)),
                       "shards": (BAND_BATCH, -(-lny // CHUNK) * CHUNK if lny > CHUNK else lny,
                                  -(-lnx // CHUNK) * CHUNK if lnx > CHUNK else lnx),
-                      "compressors": [COMPRESSOR], "_FillValue": FILL}}
+                      "compressors": [COMPRESSOR], "_FillValue": FILL, "fill_value": FILL}}
         for k in ("latitude", "longitude"):
             if k in ds:
-                enc[k] = {"compressors": [COMPRESSOR], "_FillValue": FILL}
+                enc[k] = {"compressors": [COMPRESSOR], "_FillValue": FILL, "fill_value": FILL}
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message="Consolidated metadata")
             ds.to_zarr(str(path), group=level_name(f), mode="w", zarr_format=3, encoding=enc, consolidated=False)

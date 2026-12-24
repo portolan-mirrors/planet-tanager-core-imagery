@@ -171,7 +171,10 @@ def build(cid, idx):
     end = max(i["properties"]["datetime"] for i in items)
     # Which visual COGs the mosaic was built from, kept outside catalog/ so it is not published.
     stamp = ROOT / "work" / "overview_sources" / f"{cid}.txt"
-    srcs = "\n".join(sorted(i["assets"]["ortho_visual"]["href"] for i in items)) + "\n"
+    # Each line: the COG's URL and its file:checksum, so a file Planet replaced behind the
+    # same URL also marks the mosaic as stale.
+    srcs = "\n".join(sorted(f"{v['href']} {v.get('file:checksum', '')}"
+                             for v in (i["assets"]["ortho_visual"] for i in items))) + "\n"
     if not (d / "overview.tif").exists() or os.environ.get("REBUILD_OVERVIEW") == "1":
         overview(d, items)
         stamp.parent.mkdir(parents=True, exist_ok=True)

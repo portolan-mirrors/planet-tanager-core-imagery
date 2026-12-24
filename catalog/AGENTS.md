@@ -27,6 +27,8 @@ FROM read_parquet('https://data.source.coop/portolan-mirrors/planet-tanager-core
 ORDER BY datetime;
 ```
 
+It returns `8` rows, one per GHG scene.
+
 The collections carry different asset sets, so pass `union_by_name = true` when you read several at once. This finds the scenes Planet filed in more than one theme:
 
 ```sql
@@ -47,6 +49,8 @@ HAVING count(*) > 1
 ORDER BY id
 LIMIT 5;
 ```
+
+It returns `5` rows.
 
 ## What is in a store
 
@@ -84,6 +88,8 @@ spectrum = ds.surface_reflectance.sel(x=x, y=y, method="nearest").compute()
 print(crs, int(spectrum.notnull().sum()), "valid bands")
 ```
 
+It prints `EPSG:32642 426 valid bands`.
+
 A basic store has no map grid. Find the nearest pixel in its latitude and longitude arrays, then index by position:
 
 ```python
@@ -100,6 +106,8 @@ i, j = np.unravel_index(np.nanargmin(d2), lat.shape)
 radiance = ds.toa_radiance.isel(along_track=i, cross_track=j).compute()
 print(radiance.sel(wavelength=2300, method="nearest").item())
 ```
+
+It prints `0.96807` and more digits: the radiance at 2300 nm.
 
 ## Overviews
 
@@ -129,9 +137,17 @@ Each overview level (below) uses chunks of 1 band by up to 256 by 256 pixels (th
 
 `xr.open_zarr` gives dask chunks of one shard. Pass `chunks={}` and select before `.compute()`. Never `.load()` a whole cube unless you mean to fetch most of the store, whose size is the asset's `file:size`.
 
+## Imaging modes
+
+Each item's `collection_mode` is how Tanager scanned the scene. Planet's STAC gives no definition of the values, so this section takes them from Planet's [Tanager documentation](https://docs.planet.com/data/imagery/tanager/):
+
+- `standard_sensitivity` (1x8 ms): the ground scan is slowed just enough to keep the pixels square, which gives the longest strips (Planet lists 18 to 481.2 km).
+- `maximum_sensitivity` (4x8 ms): faster back-nodding slows the ground scan further, for a higher signal-to-noise ratio over shorter strips (18 to 65.9 km).
+- `glint` (1x8 ms): has the same strip lengths as standard sensitivity. Planet lists the mode but does not describe it. Its name suggests pointing at sun glint, which brightens dark water, and methane studies use it offshore. That is an inference, not Planet's definition.
+
 ## Quirks
 
-- The fill value -9999 becomes NaN when xarray decodes. The uint8 masks then decode to float32, with 255 as NaN. Pass `mask_and_scale=False` to `open_zarr` to get the raw uint8 values back.
+- Each array's fill value is both its CF `_FillValue` and its Zarr `fill_value`: -9999 for the float fields and 255 for the uint8 masks, so readers that take nodata from either agree. The fill value -9999 becomes NaN when xarray decodes. The uint8 masks then decode to float32, with 255 as NaN. Pass `mask_and_scale=False` to `open_zarr` to get the raw uint8 values back.
 - `good_wavelengths` is Planet's flag, and Planet does not document its criterion. In SR stores the flagged bands fall in two runs. Count them for any store with `int((ds.good_wavelengths == 0).sum())`, and keep the others with `ds.isel(wavelength=np.flatnonzero(ds.good_wavelengths.values == 1))` before fitting spectra.
 - Wavelengths are not identical in every scene. Select bands with `method="nearest"` rather than by index, and resample before you stack scenes.
 - Stored surface reflectance values reach below 0 and above 1 in some pixels. `bands[].statistics` on each SR asset gives that store's minimum and maximum.

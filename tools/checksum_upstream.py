@@ -1,8 +1,10 @@
-"""Stream every unique upstream asset of Planet's STAC once and record its size and sha2-256.
+"""Stream every unique upstream asset of Planet's STAC and record its size and sha2-256.
 
-Writes work/upstream_checksums.jsonl: {"href", "size", "checksum"} per line, where checksum is
-the multihash hex (1220 + sha256) that file:checksum uses. Resumable: hrefs already in the
-file are skipped. Nothing is kept on disk.
+Appends to work/upstream_checksums.jsonl: {"href", "size", "checksum", "etag", "checked"} per
+line, where checksum is the multihash hex (1220 + sha256) that file:checksum uses. An href is
+hashed again only when its latest row's ETag differs from the one Planet serves now (a file
+replaced behind the same href), so a rerun is cheap: one HEAD per file. A read shorter than
+the file's Content-Length is retried, never recorded. Nothing is kept on disk.
 
 Usage: checksum_upstream.py [--workers 12]
 """
@@ -15,54 +17,52 @@ import sys
 import threading
 import urllib.request
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-SRC = ROOT / "work" / "source"
-OUT = ROOT / "work" / "upstream_checksums.jsonl"
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from upstream import WORK, asset_hrefs, latest, load_heads, now, read_jsonl, retry, sweep, write_heads  # noqa: E402
+
+OUT = WORK / "upstream_checksums.jsonl"
 LOCK = threading.Lock()
 
 
-def hrefs():
-    out = set()
-    for f in SRC.glob("*/*.json"):
-        doc = json.loads(f.read_text())
-        for a in doc.get("assets", {}).values():
-            if a["href"].startswith("https://storage.googleapis.com/"):
-                out.add(a["href"])
-    return sorted(out)
-
-
-def one(href):
-    h = hashlib.sha256()
-    n = 0
-    for attempt in range(4):
-        try:
-            h, n = hashlib.sha256(), 0
-            with urllib.request.urlopen(href, timeout=120) as r:
-                while chunk := r.read(8 << 20):
-                    h.update(chunk)
-                    n += len(chunk)
-            break
-        except Exception:  # noqa: BLE001 - retry, then fail loudly
-            if attempt == 3:
-                raise
-    rec = {"href": href, "size": n, "checksum": "1220" + h.hexdigest()}
+def one(href, etag):
+    def once():
+        h, n = hashlib.sha256(), 0
+        with urllib.request.urlopen(href, timeout=120) as r:
+            want = int(r.headers["Content-Length"])
+            got = r.headers.get("ETag")
+            while chunk := r.read(8 << 20):
+                h.update(chunk)
+                n += len(chunk)
+        if n != want:
+            raise ConnectionError(f"{href}: read {n} of {want} bytes")
+        if got != etag:
+            raise ConnectionError(f"{href}: ETag changed from {etag} to {got} while hashing")
+        return {"href": href, "size": n, "checksum": "1220" + h.hexdigest(), "etag": etag, "checked": now()}
+    rec = retry(once, tries=4)
     with LOCK, OUT.open("a") as fh:
         fh.write(json.dumps(rec) + "\n")
     return rec
+
+
+def stale(rows, heads):
+    """The hrefs with no checksum, or whose latest checksum is of an older version of the file."""
+    cur = latest(rows, "href")
+    return sorted(h for h, v in heads.items() if h not in cur or cur[h].get("etag") != v["etag"])
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--workers", type=int, default=12)
     a = p.parse_args()
-    done = set()
-    if OUT.exists():
-        done = {json.loads(line)["href"] for line in OUT.read_text().splitlines()}
-    todo = [h for h in hrefs() if h not in done]
-    print(f"{len(done)} done, {len(todo)} to do", flush=True)
+    rows = read_jsonl(OUT.read_text()) if OUT.exists() else []
+    heads = sweep(asset_hrefs())
+    write_heads({**load_heads(), **heads})
+    todo = stale(rows, heads)
+    print(f"{len(heads)} files, {len(todo)} to hash", flush=True)
     fails = 0
     with cf.ThreadPoolExecutor(a.workers) as ex:
-        for i, f in enumerate(cf.as_completed([ex.submit(one, h) for h in todo]), 1):
+        futs = [ex.submit(one, h, heads[h]["etag"]) for h in todo]
+        for i, f in enumerate(cf.as_completed(futs), 1):
             try:
                 f.result()
             except Exception as e:  # noqa: BLE001

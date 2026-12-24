@@ -9,16 +9,16 @@ tools/build_catalog.py uses for the canonical and via links.
 Usage: crawl_source.py
 """
 import concurrent.futures as cf
-import http.client
 import json
 import pathlib
 import re
 import shutil
 import sys
-import time
-import urllib.error
 import urllib.request
 from urllib.parse import urljoin
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from upstream import retry  # noqa: E402
 
 SCENE_ID = re.compile(r"[0-9]{8}_[0-9]{6}_[0-9]{2}_[0-9a-f]{4}", re.ASCII)
 ROOT_URL = "https://www.planet.com/data/stac/tanager-core-imagery/catalog.json"
@@ -32,32 +32,33 @@ except ImportError:  # without PyYAML, crawl every theme
     LISTED = None
 
 
-def get(url, tries=5):
-    """Fetch JSON, retrying the truncated or failed reads Planet's bucket sometimes serves."""
-    for n in range(tries):
-        try:
-            with urllib.request.urlopen(url, timeout=60) as r:
-                return json.load(r)
-        except urllib.error.HTTPError as e:
-            if e.code < 500 or n == tries - 1:
-                raise
-        except (http.client.IncompleteRead, urllib.error.URLError, TimeoutError, ConnectionError):
-            if n == tries - 1:
-                raise
-        time.sleep(2 ** n)
+ETAGS = {}  # catalog and collection URL: the ETag of the response this crawl saved
+
+
+def get(url, record=False):
+    """Fetch JSON, retrying the truncated or failed reads Planet's bucket sometimes serves.
+    With record, keep the response's ETag, so tools/sync.py stores the ETag of exactly the
+    document it hashed."""
+    def once():
+        with urllib.request.urlopen(url, timeout=60) as r:
+            doc = json.load(r)
+            if record:
+                ETAGS[url] = r.headers.get("ETag")
+            return doc
+    return retry(once)
 
 
 def main():
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
-    cat = get(ROOT_URL)
+    cat = get(ROOT_URL, record=True)
     (OUT / "catalog.json").write_text(json.dumps(cat, indent=1))
     items = []
     for link in cat["links"]:
         if link["rel"] != "child":
             continue
         curl = urljoin(ROOT_URL, link["href"])
-        col = get(curl)
+        col = get(curl, record=True)
         if not isinstance(col.get("id"), str) or not re.fullmatch(r"[A-Za-z0-9_-]+", col["id"], re.ASCII):
             raise SystemExit(f"unexpected collection id {col.get('id')!r} at {curl}")
         d = OUT / col["id"]
@@ -79,6 +80,7 @@ def main():
 
     with cf.ThreadPoolExecutor(16) as ex:
         list(ex.map(fetch, items))
+    (OUT / "etags.json").write_text(json.dumps(ETAGS, indent=1, sort_keys=True) + "\n")
     old = DEST.with_name("source.old")
     shutil.rmtree(old, ignore_errors=True)
     if DEST.exists():
