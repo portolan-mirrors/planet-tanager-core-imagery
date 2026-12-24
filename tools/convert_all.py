@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import threading
@@ -135,11 +136,25 @@ def download(href, h5, expected=None):
 
 
 def job(row, rel, cid):
-    item, key, href = row["item"], row["asset"], row["href"]
+    href = row["href"]
     h5 = SCRATCH / "h5" / f"{cid}-{href.rsplit('/', 1)[1]}"  # this conversion's own download
     dst = SCRATCH / "zarr" / rel
     dst.parent.mkdir(parents=True, exist_ok=True)
     h5.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        return convert_one(row, rel, cid, h5, dst)
+    finally:
+        # A failed job leaves neither its download nor a half-built store behind; a retry
+        # has a new id and would never find them.
+        h5.unlink(missing_ok=True)
+        h5.with_name(h5.name + ".headers").unlink(missing_ok=True)
+        partial = pathlib.Path(str(dst) + ".partial")
+        if partial.exists():
+            shutil.rmtree(partial)
+
+
+def convert_one(row, rel, cid, h5, dst):
+    item, key, href = row["item"], row["asset"], row["href"]
     src = download(href, h5, load_heads().get(href, {}).get("etag"))
     size = src["size"]
     # The file is on disk anyway: record its checksum so checksum_upstream.py need not
@@ -162,7 +177,6 @@ def job(row, rel, cid):
                  "source_etag": src["etag"], "converted": now()})
     with LOCK, MANIFEST.open("a") as fh:
         fh.write(json.dumps(meta) + "\n")
-    h5.unlink()
     return rel, meta["bytes"]
 
 

@@ -243,10 +243,13 @@ def cmd_probe(_a):
     return 0
 
 
-def item_lags(src_item, published, man, sums):
+def item_lags(src_item, published, man, sums, updated=None):
     """Whether a published item does not link what the records make current: the latest
-    Zarr store of each of its HDF5 files, and the latest checksum of each Planet file."""
+    Zarr store of each of its HDF5 files, and the latest checksum of each Planet file; or,
+    with `updated`, whether its updated time is not the one the sync state gives it."""
     if published is None:
+        return True
+    if updated is not None and published.get("properties", {}).get("updated") != updated:
         return True
     pub = {a["href"]: a for a in published.get("assets", {}).values()}
     for a in src_item.get("assets", {}).values():
@@ -261,9 +264,11 @@ def item_lags(src_item, published, man, sums):
     return False
 
 
-def catalog_lag(records):
-    """{planet collection: item ids} whose published item JSON lags the records. This finds
-    what any interrupted run, scheduled or manual, published records for but never rebuilt."""
+def catalog_lag(records, state):
+    """{planet collection: item ids} whose published item JSON lags the records or the sync
+    state, and the collections whose published collection.json has another `updated` than
+    the state (with an empty set). This finds what any interrupted run, scheduled or manual,
+    published part of but never finished."""
     import concurrent.futures as cf
     man, sums = (latest(rows, "href") for rows in records)
     jobs = []
@@ -271,6 +276,20 @@ def catalog_lag(records):
         for f in sorted((SRC / pid).glob("*.json")) if (SRC / pid).exists() else []:
             if f.name != "collection.json":
                 jobs.append((pid, cc.get("id", pid), json.loads(f.read_text())))
+
+    def expected(pid, iid):
+        rec = state["collections"].get(pid, {})
+        return rec.get("item_updated", {}).get(iid, rec.get("synced", CFG["synced"]))
+
+    def collection_lags(pid):
+        cid = CFG["collections"][pid].get("id", pid)
+        try:
+            col = json.loads(http_get(f"{PUB}/{cid}/collection.json"))
+        except urllib.error.HTTPError as e:
+            if e.code not in (403, 404):
+                raise
+            return True
+        return col.get("updated") != state["collections"].get(pid, {}).get("synced", CFG["synced"])
 
     def one(job):
         pid, cid, it = job
@@ -280,12 +299,15 @@ def catalog_lag(records):
             if e.code not in (403, 404):
                 raise
             pub = None
-        return pid, it["id"], item_lags(it, pub, man, sums)
+        return pid, it["id"], item_lags(it, pub, man, sums, expected(pid, it["id"]))
     out = {}
     with cf.ThreadPoolExecutor(16) as ex:
         for pid, iid, lags in ex.map(one, jobs):
             if lags:
                 out.setdefault(pid, set()).add(iid)
+        for pid, lags in zip(CFG["collections"], ex.map(collection_lags, CFG["collections"])):
+            if lags:
+                out.setdefault(pid, set())
     return out
 
 
@@ -369,8 +391,9 @@ def cmd_run(a):
     due, _ = diff(state, hashes, replaced, files)
     touched = touched_items(state, hashes, replaced, files)
     carry_over(state, due, touched, hashes)
-    for pid, ids in catalog_lag(records).items():
-        due.setdefault(pid, f"{len(ids)} published items lag the records ({', '.join(sorted(ids)[:5])})")
+    for pid, ids in catalog_lag(records, state).items():
+        due.setdefault(pid, f"its published collection or {len(ids)} items lag the records or state "
+                            f"({', '.join(sorted(ids)[:5])})")
         touched.setdefault(pid, set()).update(ids)
     for pid, why in due.items():
         print(f"due: {pid}: {why}")

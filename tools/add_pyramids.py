@@ -154,7 +154,8 @@ def main():
             raise SystemExit(f"{len(missing)} stores have no pyramid yet, e.g. {missing[0]}")
         for rel, d in done.items():  # the last record of a store wins (a repair follows the first)
             newest = max(stamp(rows[rel])[1], stamp(bucket.get(rel, {}))[1])
-            if rows[rel].get("levels") and d.get("at", "") <= newest:
+            finished = rows[rel].get("levels") or bucket.get(rel, {}).get("levels")
+            if finished and d.get("at", "") <= newest:
                 # Finished already, and the row is newer than this record (a later migration,
                 # such as tools/fix_fill_values.py, changed its sizes): keep the row.
                 continue

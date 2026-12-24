@@ -23,6 +23,7 @@ import checksum_upstream  # noqa: E402
 import convert_all  # noqa: E402
 import crawl_source  # noqa: E402
 import sync  # noqa: E402
+import publish  # noqa: E402
 import upload_zarr  # noqa: E402
 import upstream  # noqa: E402
 
@@ -264,6 +265,10 @@ def test_state_transitions():
     old["assets"]["v"]["file:checksum"] = "c0"
     check(sync.item_lags(src, old, man, sums), "item_lags: an item with an older checksum lags")
     check(sync.item_lags(src, None, man, sums), "item_lags: an unpublished item lags")
+    dated = json.loads(json.dumps(good))
+    dated["properties"] = {"updated": "T1"}
+    check(not sync.item_lags(src, dated, man, sums, "T1"), "item_lags: the expected updated time is current")
+    check(sync.item_lags(src, dated, man, sums, "T2"), "item_lags: another updated time lags")
     old = json.loads(json.dumps(good))
     old["assets"]["z"]["file:size"] = 6
     check(sync.item_lags(src, old, man, sums), "item_lags: an item with an older store size lags")
@@ -298,9 +303,18 @@ def test_upload_verify():
           "verify: a wrong size fails")
 
 
+def test_publish_waves():
+    w = publish.publish_wave
+    check([w("p/fire/items.parquet"), w("p/fire/styles/month.json"), w("p/fire/thumbnail.png")] == [0, 0, 0],
+          "waves: data files first")
+    check(w("p/fire/20250101_000000_00_4001/20250101_000000_00_4001.json") == 1, "waves: items second")
+    check([w("p/fire/collection.json"), w("p/catalog.json"), w("p/fire/README.md")] == [2, 2, 2],
+          "waves: the documents that link them last")
+
+
 def main():
     for t in (test_retry, test_crawl_get, test_checksum_reads, test_latest_and_merge, test_versioned_rel_and_staleness,
-              test_state_transitions, test_upload_verify):
+              test_state_transitions, test_upload_verify, test_publish_waves):
         t()
     for m in FAILS:
         print("FAIL", m)

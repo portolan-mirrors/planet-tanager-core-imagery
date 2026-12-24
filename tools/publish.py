@@ -346,6 +346,16 @@ def is_item_json(key: str) -> bool:
     return len(parts) >= 3 and parts[-1] == f"{parts[-2]}.json"
 
 
+def publish_wave(key: str) -> int:
+    """0 for data files, 1 for item JSON, 2 for the catalog, collection and Markdown documents."""
+    name = key.rsplit("/", 1)[-1]
+    if is_item_json(key):
+        return 1
+    if name in ("catalog.json", "collection.json") or name.endswith(".md"):
+        return 2
+    return 0
+
+
 def upload_all(session, bucket: str, uploads: list[Upload], config: dict[str, str] | None = None) -> list[str]:
     """Upload every object on a bounded pool. Returns the keys that failed.
 
@@ -473,16 +483,19 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 - stop before any upload
         sys.exit(f"cannot build an AWS session: {exc}")
 
-    # Item JSON goes last, and only once everything else is in: tools/sync.py takes a
-    # published item that matches the records as proof that its collection's indexes
-    # (items.parquet, footprints.pmtiles) were published with it.
-    items = [u for u in changed if is_item_json(u.key)]
-    rest = [u for u in changed if not is_item_json(u.key)]
-    failed = upload_all(session, bucket, rest, config)
-    if not failed:
-        failed = upload_all(session, bucket, items, config)
-    elif items:
-        print(f"  holding back {len(items)} item JSON file(s) until the rest uploads", file=sys.stderr)
+    # Three waves, each only once the one before is complete: the data files (indexes,
+    # tiles, images, styles), then the items, then the documents that link them
+    # (collection.json, catalog.json, the READMEs). So a collection never links an item that
+    # is not there yet, and tools/sync.py can take a published item or collection that
+    # matches its records as proof that what it depends on was published with it.
+    waves = [[u for u in changed if publish_wave(u.key) == n] for n in range(3)]
+    failed = []
+    for n, wave in enumerate(waves):
+        if failed:
+            print(f"  holding back {sum(map(len, waves[n:]))} file(s) until the earlier ones upload",
+                  file=sys.stderr)
+            break
+        failed = upload_all(session, bucket, wave, config)
     if failed:
         print(f"\n{len(failed)} of {len(changed)} file(s) failed:",
               file=sys.stderr)
