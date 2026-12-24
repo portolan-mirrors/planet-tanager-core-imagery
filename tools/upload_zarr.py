@@ -20,7 +20,7 @@ import sys
 import threading
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from publish import aws_session, load_config, split_s3_uri  # noqa: E402
+from publish import aws_session, load_config, s3_client, split_s3_uri  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRATCH = pathlib.Path(os.environ.get("TANAGER_SCRATCH", "/scratch/tanager"))
@@ -43,12 +43,6 @@ def main():
     a = p.parse_args()
     cfg = load_config()
     bucket, prefix = split_s3_uri(cfg["write_prefix"])
-    if a.manifests and a.confirm:
-        c = aws_session(cfg).client("s3")
-        for name in ("zarr_manifest.jsonl", "upstream_checksums.jsonl"):
-            c.upload_file(str(ROOT / "work" / name), bucket, f"{prefix}/data/{name}".lstrip("/"),
-                          ExtraArgs={"ContentType": "application/x-ndjson"})
-            print(f"published data/{name}")
     done = set(DONE.read_text().split()) if DONE.exists() else set()
     rows = [json.loads(line) for line in MANIFEST.read_text().splitlines()]
     todo = [r for r in rows if r["rel"] not in done and (SCRATCH / "zarr" / r["rel"]).exists()]
@@ -56,13 +50,16 @@ def main():
           f"({sum(r['bytes'] for r in todo) / 1e9:.1f} GB) to s3://{bucket}/{prefix}")
     if not a.confirm:
         return 0
+    if not todo and a.manifests:
+        publish_manifests(cfg, bucket, prefix)
+        return 0
     session = aws_session(cfg)
     local = threading.local()
 
     def client():
         if not hasattr(local, "c"):
             with lock:
-                local.c = session.client("s3")
+                local.c = s3_client(session, cfg)
         return local.c
 
     lock = threading.Lock()
@@ -96,7 +93,24 @@ def main():
                 shutil.rmtree(store)
             print(f"[{i}/{len(todo)}] {r['rel']} {n} objects {b / 1e6:.0f} MB", flush=True)
     print(f"finished, {fails} failures")
+    if a.manifests and not fails:
+        publish_manifests(cfg, bucket, prefix)
     return 1 if fails else 0
+
+
+def publish_manifests(cfg, bucket, prefix):
+    """Publish data/zarr_manifest.jsonl (only stores already uploaded, so a reader never sees a
+    store that is not in the bucket) and data/upstream_checksums.jsonl. CI and tools/sync.py
+    read both to rebuild the items."""
+    done = set(DONE.read_text().split()) if DONE.exists() else set()
+    rows = [line for line in MANIFEST.read_text().splitlines() if json.loads(line)["rel"] in done]
+    body = {"zarr_manifest.jsonl": "\n".join(rows) + "\n",
+            "upstream_checksums.jsonl": (ROOT / "work" / "upstream_checksums.jsonl").read_text()}
+    c = s3_client(aws_session(cfg), cfg)
+    for name, text in body.items():
+        c.put_object(Bucket=bucket, Key=f"{prefix}/data/{name}".lstrip("/"), Body=text.encode(),
+                     ContentType="application/x-ndjson")
+        print(f"published data/{name}", flush=True)
 
 
 if __name__ == "__main__":

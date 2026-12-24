@@ -1,0 +1,195 @@
+name: Sync with Planet
+
+# Daily check of Planet's Tanager STAC (tools/sync.py; see "How this mirror
+# stays current" in README.md). Planet adds Tanager scenes as they are tasked,
+# so the probe runs daily. It is 10 HEAD requests against stored ETags, and a
+# run with nothing new ends there. The Monday run skips the probe and re-hashes
+# every item, because an edited item JSON need not change any collection's ETag.
+#
+# A due run converts the new HDF5 files on this runner, one at a time (about
+# 1.5 GB of disk and 7 GB of memory each, inside a public-repo runner's 14 GB
+# and 16 GB), at most 12 files per run; a backlog continues on the next run.
+# Then it rebuilds the catalog, re-renders the changed collections, runs the
+# gates, publishes, and a second job commits the tracked metadata.
+#
+# Credentials: the portolan-mirrors org OIDC role. No stored secret.
+
+on:
+  schedule:
+    - cron: "23 7 * * 0,2-6"
+    - cron: "23 7 * * 1" # weekly deep check: re-hash every item
+  workflow_dispatch:
+    inputs:
+      collections:
+        description: "Planet collection ids, space-separated (empty = all)"
+        required: false
+        default: ""
+      force:
+        description: "Rebuild even if no item changed"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Print what is due and why; convert and publish nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog-write
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.probe.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install pyyaml
+      - id: probe
+        run: python tools/sync.py probe
+
+  sync:
+    needs: probe
+    if: >-
+      needs.probe.outputs.changed == 'true' || github.event_name == 'workflow_dispatch' ||
+      github.event.schedule == '23 7 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      published: ${{ steps.run.outputs.published }}
+    env:
+      TANAGER_SCRATCH: ${{ runner.temp }}/tanager
+      SKILL: ${{ github.workspace }}/.skills/skills/portolan-thumbnails
+      PORT: "13579"
+      WORK: ${{ runner.temp }}/thumbs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The thumbnail scripts, pinned to the portolan-skills commit of plugin 0.6.0.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: portolan-sdi/portolan-skills
+          ref: 9c3c59a97bdc617a7bed4593aad8be1b2398ba3d
+          path: .skills
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: Install the build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gdal-bin tippecanoe
+          python -m pip install -r requirements.txt 'rashid>=0.5.2,<0.6.0' geoparquet-io
+          npm install --global stac-node-validator@2.0.0
+
+      - name: What is due
+        env:
+          COLLECTIONS: ${{ inputs.collections }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          args=""
+          for c in $COLLECTIONS; do
+            [[ "$c" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "bad collection id: $c"; exit 1; }
+            args="$args --only $c"
+          done
+          if [ "$FORCE" = "true" ]; then args="$args --force"; fi
+          echo "SYNC_ARGS=$args" >> "$GITHUB_ENV"
+          python tools/sync.py run $args
+
+      - name: Start the thumbnail renderer
+        if: ${{ !inputs.dry_run }}
+        run: bash "$SKILL/scripts/start_server.sh"
+
+      - name: Assume the Source Cooperative write role
+        if: ${{ !inputs.dry_run }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::939788573396:role/source-coop-portolan-mirrors
+          role-session-name: ${{ github.event.repository.name }}-${{ github.run_id }}
+          aws-region: us-west-2
+
+      # Through the OIDC role, write the bucket directly: no proxy endpoint,
+      # no named profile.
+      - name: Convert, rebuild and publish
+        id: run
+        if: ${{ !inputs.dry_run }}
+        env:
+          PUBLISH_WRITE_PREFIX: s3://us-west-2.opendata.source.coop/portolan-mirrors/planet-tanager-core-imagery
+          PUBLISH_ENDPOINT_URL: ""
+          PUBLISH_PROFILE: ""
+        run: python tools/sync.py run --confirm $SYNC_ARGS
+
+      - name: Check the published catalog
+        if: steps.run.outputs.published == 'true'
+        run: python tests/test_queries.py
+
+      - name: Save the tracked metadata
+        if: steps.run.outputs.published == 'true'
+        run: |
+          git add -A catalog
+          git diff --cached --binary > "$RUNNER_TEMP/sync.patch"
+          git diff --cached --stat
+      - if: steps.run.outputs.published == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sync-patch
+          path: ${{ runner.temp }}/sync.patch
+
+  commit:
+    needs: sync
+    if: needs.sync.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sync-patch
+      - name: Commit the published metadata
+        run: |
+          git apply --index sync.patch
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "chore(sync): add the scenes Planet published since the last sync"
+          git push
+
+  report:
+    needs: [probe, sync, commit]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the sync issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Scheduled sync with Planet failed"
+          num=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ -z "$num" ]; then
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "tools/sync.py failed: $RUN_URL"
+          else
+            gh issue comment "$num" -R "$GITHUB_REPOSITORY" --body "Failed again: $RUN_URL"
+          fi

@@ -32,33 +32,40 @@ Never hand-edit a generated file. Change the generator and rebuild.
 
 ## Rebuild
 
+Needs, besides `requirements.txt`: GDAL (`gdalwarp`, `gdal_translate`), tippecanoe, `gpio` (`pip install geoparquet-io`), `rashid>=0.5.2,<0.6.0`, Node 24.12 or newer with `stac-node-validator@2.0.0`, and for thumbnails the portolan-thumbnails skill and chiitiler.
+
 ```bash
 uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python tools/crawl_source.py         # Planet's STAC into work/source/
 .venv/bin/python tools/measure_hdf5.py         # HDF5 sizes into work/hdf5_sizes.csv
 .venv/bin/python tools/convert_all.py          # HDF5 to Zarr in $TANAGER_SCRATCH, about 2.5 h
-.venv/bin/python tools/upload_zarr.py --confirm --manifests
 .venv/bin/python tools/checksum_upstream.py    # size and sha256 of every Planet asset
+.venv/bin/python tools/upload_zarr.py --confirm --manifests
 .venv/bin/python tools/build_catalog.py
 .venv/bin/python tools/build_visuals.py        # about 3 minutes per collection for the overview
 SKILL=<portolan-thumbnails skill dir> PORT=<chiitiler port> tools/thumbnails.sh
 .venv/bin/python tools/build_visuals.py --file-meta-only
 .venv/bin/python tools/build_docs.py
 python3 tests/run_all.py
+.venv/bin/python tools/sync.py init --confirm  # record the baseline for the scheduled sync
 ```
 
 Run the conversion under a memory limit: one surface reflectance file needs about 7 GB.
 
+## Sync
+
+`.github/workflows/sync.yml` runs `tools/sync.py` daily: it probes Planet's ETags, converts new HDF5 files on the runner, rebuilds only the due collections, publishes, and commits the tracked metadata to `main` as `chore(sync): ...`. Its state is `data/sync_state.json` in the bucket. After a manual full rebuild, run `tools/sync.py init --confirm` so the next scheduled run starts from the rebuilt catalog. README.md, "How this mirror stays current", describes every step. Sync commits are made by the workflow; review them with `roborev review <sha>` like any other commit.
+
 ## Publishing
 
-Publish by hand. The maintainer (nissim@radiant.earth) runs, after each merge to `main`:
+Changes merged by hand are published by hand. The maintainer (nissim@radiant.earth) runs, after each merge to `main`:
 
 ```bash
 .venv/bin/python tools/publish.py            # dry run
 .venv/bin/python tools/publish.py --confirm  # upload; needs Source Cooperative credentials
 ```
 
-`catalog.publish.yaml` names the AWS profile `source-coop-proxy`, which has `credential_process = source-coop creds` and `endpoint_url = https://data.source.coop`. Use boto3 from the project `.venv`, not the system boto3. This repository uses `tools/publish.py` and never `portolan push`.
+Locally, `catalog.publish.yaml` names the AWS profile `source-coop-proxy`, which has `credential_process = source-coop creds` and `endpoint_url = https://data.source.coop`. Use boto3 from the project `.venv`, not the system boto3. In CI, the sync job assumes the org OIDC role and overrides the target with `PUBLISH_WRITE_PREFIX`, `PUBLISH_ENDPOINT_URL` and `PUBLISH_PROFILE`. This repository uses `tools/publish.py` and never `portolan push`.
 
 ## Checks
 

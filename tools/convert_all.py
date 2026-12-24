@@ -5,7 +5,8 @@ Reads work/hdf5_sizes.csv (from tools/measure_hdf5.py). For each unique HDF5 hre
   2. run tools/convert_zarr.py into $SCRATCH/zarr/data/<item>/<item>_<product>.zarr,
   3. append the converter's JSON summary to work/zarr_manifest.jsonl,
   4. delete the HDF5.
-Rerunning skips hrefs already in the manifest whose store exists. Upload is a separate step
+Rerunning skips hrefs already in the manifest whose store exists locally or is listed in
+work/zarr_uploaded.txt. Upload is a separate step
 (tools/upload_zarr.py), so conversion does not depend on Source Cooperative credentials.
 
 Usage: convert_all.py [--workers N] [--only COLLECTION] [--limit N]
@@ -23,7 +24,11 @@ import threading
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRATCH = pathlib.Path(os.environ.get("TANAGER_SCRATCH", "/scratch/tanager"))
 MANIFEST = ROOT / "work" / "zarr_manifest.jsonl"
+UPLOADED = ROOT / "work" / "zarr_uploaded.txt"
+# The project venv when there is one (local), else this interpreter (CI).
 PY = ROOT / ".venv" / "bin" / "python"
+if not PY.exists():
+    PY = pathlib.Path(sys.executable)
 LOCK = threading.Lock()
 
 
@@ -38,10 +43,11 @@ def zarr_rel(item, asset_key):
 def done_hrefs():
     if not MANIFEST.exists():
         return set()
+    uploaded = set(UPLOADED.read_text().split()) if UPLOADED.exists() else set()
     out = set()
     for line in MANIFEST.read_text().splitlines():
         r = json.loads(line)
-        if (SCRATCH / "zarr" / r["rel"]).exists() or r.get("uploaded"):
+        if (SCRATCH / "zarr" / r["rel"]).exists() or r["rel"] in uploaded:
             out.add(r["href"])
     return out
 
