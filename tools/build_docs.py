@@ -158,7 +158,7 @@ The visual RGB, usable data mask and geolocation COGs, the original HDF5 files, 
 
 ## Quickstart
 
-The spectrum of one pixel, read straight from a published store with [xarray](https://xarray.dev/). It fetches a few megabytes of the {gb(allz[QUICK])} store.
+The spectrum of one pixel, read straight from a published store with [xarray](https://xarray.dev/). It fetches a few megabytes of the {gb(allz[QUICK]) + ' ' if QUICK in allz else ''}store.
 
 The examples need `pip install 'xarray>=2025.1' 'zarr>=3.1' fsspec aiohttp requests dask`, plus `pyproj` and `duckdb` for the [agent guide](AGENTS.md)'s recipes.
 
