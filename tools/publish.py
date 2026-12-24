@@ -188,6 +188,19 @@ def collect_uploads(config: dict[str, str], root: Path = ROOT) -> list[Upload]:
     return uploads
 
 
+def public_exists(config: dict[str, str], key: str) -> bool:
+    """Whether the public copy of a published path answers, for when the bucket listing is
+    not available (--force, or no listing permission)."""
+    import urllib.error
+    import urllib.request
+    url = f"{config['public_base'].rstrip('/')}/{key}"
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30).close()
+        return True
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return False
+
+
 def missing_children(base: Path) -> list[str]:
     """Item and child links of the catalog and collection documents whose targets are not in
     the published directory, as (document, target path relative to the directory)."""
@@ -482,10 +495,13 @@ def main() -> int:
     # (A fresh checkout has no item JSON; a metadata-only publish is fine while the bucket
     # holds the items.)
     broken = [(src, key) for src, key in missing_children(ROOT / config["publish_dir"])
-              if (f"{prefix}/{key}" if prefix else key) not in index]
+              if (f"{prefix}/{key}" if prefix else key) not in index and not public_exists(config, key)]
     if broken:
-        sys.exit(f"{len(broken)} catalog links point at files neither this checkout nor the bucket has, "
-                 f"e.g. {broken[0][0]} -> {broken[0][1]}: build the items first (tools/build_catalog.py)")
+        msg = (f"{len(broken)} catalog links point at files neither this checkout nor the bucket has, "
+               f"e.g. {broken[0][0]} -> {broken[0][1]}: build the items first (tools/build_catalog.py)")
+        if args.confirm:
+            sys.exit(msg)
+        print(f"warning: {msg}; --confirm will refuse", file=sys.stderr)
     changed = [u for u in uploads if args.force or not is_unchanged(u, index)]
 
     print(f"publish_dir: {config['publish_dir']}/")

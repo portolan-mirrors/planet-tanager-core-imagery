@@ -150,7 +150,8 @@ def main():
         from upload_zarr import fetch_public
         bucket = latest(fetch_public(load_config(), "zarr_manifest.jsonl"), "rel")
         for rel, b in bucket.items():  # finished or revised in the bucket since: take its row
-            if rel in rows and ((b.get("levels") and not rows[rel].get("levels")) or stamp(b) > stamp(rows[rel])):
+            if rel in rows and ((b.get("levels") and not rows[rel].get("levels")) or (stamp(b) >= stamp(rows[rel]) and b != rows[rel])):
+                # the bucket wins a tie, as in tools/upload_zarr.py's merge
                 rows[rel] = b
         missing = sorted(rel for rel, r in rows.items() if rel not in done and not r.get("levels"))
         if missing:
