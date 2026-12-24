@@ -133,14 +133,24 @@ def browser(url):
     return CFG["browser"] + url.split("://", 1)[1]
 
 
-def load_manifest(url=None):
+def load_manifest(url=None, sums=None):
+    """{HDF5 href: its current store row}. A file Planet replaced has a row per conversion:
+    the current one is the latest conversion of the version whose checksum is current (so a
+    store and its source checksum always describe one version), else the latest."""
     if url:
         with urllib.request.urlopen(url, timeout=120) as r:
             text = r.read().decode()
     else:
         text = (ROOT / "work" / "zarr_manifest.jsonl").read_text()
-    # A file Planet replaced has rows for each conversion: the latest is the published one.
-    return latest(read_jsonl(text), "href")
+    rows = read_jsonl(text)
+    cur = latest(rows, "href")
+    for href, row in cur.items():
+        etag = (sums or {}).get(href, {}).get("etag")
+        if etag and row.get("source_etag") != etag:
+            match = latest([r for r in rows if r["href"] == href and r.get("source_etag") == etag], "href")
+            if href in match:
+                cur[href] = match[href]
+    return cur
 
 
 def levels_text(m):
@@ -372,8 +382,8 @@ def main():
                          "scene Planet added since the last sync does not fail CI")
     a = ap.parse_args()
     ap_sums = a.checksums_url
-    manifest = load_manifest(a.manifest_url)
     sums = load_checksums(ap_sums)
+    manifest = load_manifest(a.manifest_url, sums)
     total = 0
     for pid in CFG["collections"]:
         cid = cat_id(pid)

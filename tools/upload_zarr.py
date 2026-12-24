@@ -192,11 +192,19 @@ def publish_manifests(cfg, bucket, prefix):
         flat = [r["rel"] for r in rows if not r.get("levels")]
         if flat:
             raise SystemExit(f"{len(flat)} manifest rows have no overview levels, e.g. {flat[0]}")
+    # Both inputs are read and checked before either manifest is written; the checksums go
+    # first, so a store is never listed without the checksum of the file it came from.
+    sums_local = read_jsonl((ROOT / "work" / "upstream_checksums.jsonl").read_text())
+    if not sums_local:
+        raise SystemExit("work/upstream_checksums.jsonl is empty: not publishing")
+    have = {r["href"] for r in sums_local} | {r["href"] for r in read_target(c, bucket, f"{prefix}/data/upstream_checksums.jsonl".lstrip("/"))[0]}
+    unsummed = sorted({r["href"] for r in mine} - have)
+    if unsummed:
+        raise SystemExit(f"{len(unsummed)} stores have no checksum of their source, e.g. {unsummed[0]}")
+    put_merged(c, bucket, f"{prefix}/data/upstream_checksums.jsonl".lstrip("/"), sums_local, "href")
+    print("published data/upstream_checksums.jsonl", flush=True)
     put_merged(c, bucket, f"{prefix}/data/zarr_manifest.jsonl".lstrip("/"), mine, "rel", stores_there)
     print("published data/zarr_manifest.jsonl", flush=True)
-    put_merged(c, bucket, f"{prefix}/data/upstream_checksums.jsonl".lstrip("/"),
-               read_jsonl((ROOT / "work" / "upstream_checksums.jsonl").read_text()), "href")
-    print("published data/upstream_checksums.jsonl", flush=True)
 
 
 if __name__ == "__main__":
