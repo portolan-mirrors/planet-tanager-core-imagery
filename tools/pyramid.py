@@ -98,7 +98,9 @@ def add_pyramid(path):
             s, c = block_sums_counts(s, c, 2)
             out[f][b0:b0 + BAND_BATCH] = mean_of(s, c)
 
-    full = xr.open_zarr(str(path), consolidated=True, mask_and_scale=False)
+    # Per-array metadata, not the consolidated copy, so attribute fixes made just before count.
+    full = xr.open_zarr(str(path), consolidated=False, mask_and_scale=False)
+
     def plain(da):  # a coordinate copied without its encoding attributes
         return (da.dims, da.values, {k: v for k, v in da.attrs.items() if k != "_FillValue"})
 
@@ -125,7 +127,8 @@ def add_pyramid(path):
             tf = [rx * f, 0.0, x0, 0.0, ry * f, y0]
             coords["x"] = ("x", (x0 + rx * f * (np.arange(lnx) + 0.5)), plain(full["x"])[2])
             coords["y"] = ("y", (y0 + ry * f * (np.arange(lny) + 0.5)), plain(full["y"])[2])
-            coords["spatial_ref"] = plain(full["spatial_ref"])
+            dims_, val, ref = plain(full["spatial_ref"])
+            coords["spatial_ref"] = (dims_, val, {**ref, "GeoTransform": f"{x0} {rx * f} 0 {y0} 0 {ry * f}"})
             gattrs.update({"spatial:transform": tf, "spatial:registration": "pixel"})
             entry["spatial:transform"] = tf
         else:
@@ -149,6 +152,10 @@ def add_pyramid(path):
             ds.to_zarr(str(path), group=level_name(f), mode="w", zarr_format=3, encoding=enc, consolidated=False)
         layout.append(entry)
 
+    # Check the levels before the root declares them: the multiscales attribute is the marker
+    # that a pyramid is complete, so a failed check leaves a store that a rerun rebuilds.
+    zarr.consolidate_metadata(str(path))
+    check(path, cube, out)
     # Root: the layout replaces the root spatial:transform and spatial:shape, which the
     # full-resolution gridded arrays now carry themselves.
     root = zarr.open_group(str(path), mode="r+")
@@ -166,8 +173,31 @@ def add_pyramid(path):
     new["multiscales"] = {"layout": layout, "resampling_method": "average"}
     root.attrs.put(new)
     zarr.consolidate_metadata(str(path))
-    check(path, cube, out)
     return [{"level": level_name(f), "shape": [nb, *shapes[f]]} for f in FACTORS]
+
+
+def repair(path):
+    """Bring a store pyramided by an earlier version of this tool up to date: each ortho level's
+    spatial_ref GeoTransform at that level's pixel size, and the level copies of
+    good_wavelengths with the root's long_name. Returns True when it changed anything."""
+    root = zarr.open_group(str(path), mode="r+")
+    layout = root.attrs["multiscales"]["layout"]
+    changed = False
+    gw = root["good_wavelengths"].attrs.get("long_name") if "good_wavelengths" in root else None
+    for entry in layout[1:]:
+        grp = root[entry["asset"].split("/")[0]]
+        t = entry.get("spatial:transform")
+        if t and "spatial_ref" in grp:
+            want = f"{t[2]} {t[0]} 0 {t[5]} 0 {t[4]}"
+            if grp["spatial_ref"].attrs.get("GeoTransform") != want:
+                grp["spatial_ref"].attrs["GeoTransform"] = want
+                changed = True
+        if gw and "good_wavelengths" in grp and grp["good_wavelengths"].attrs.get("long_name") != gw:
+            grp["good_wavelengths"].attrs["long_name"] = gw
+            changed = True
+    if changed:
+        zarr.consolidate_metadata(str(path))
+    return changed
 
 
 def block_sums_counts(s, c, f):

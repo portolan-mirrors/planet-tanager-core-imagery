@@ -103,7 +103,7 @@ print(radiance.sel(wavelength=2300, method="nearest").item())
 
 ## Overviews
 
-Every store has an overview pyramid of its main cube (`toa_radiance`, or `surface_reflectance`): groups `overview_2x`, `overview_4x` and `overview_8x` hold the cube averaged over 2x2, 4x4 and 8x8 full-resolution pixels, skipping the fill value. Each level has `wavelength` and `fwhm`, and `x`/`y` (ortho) or averaged `latitude`/`longitude` (basic). The root attribute `multiscales` lists the levels in the [zarr-conventions multiscales](https://github.com/zarr-conventions/multiscales) layout form, with each level's `spatial:transform` and `spatial:shape`. The full-resolution cube stays at the root, so the spectrum queries above are unchanged. Open a level by group for a quick band map:
+Every store has an overview pyramid of its main cube (`toa_radiance`, or `surface_reflectance`): groups `overview_2x`, `overview_4x` and `overview_8x` hold the cube averaged over 2x2, 4x4 and 8x8 full-resolution pixels, skipping the fill value. Each level has `wavelength` and `fwhm`, and `x`/`y` (ortho) or averaged `latitude`/`longitude` (basic). The root attribute `multiscales` lists the levels in the [zarr-conventions multiscales](https://github.com/zarr-conventions/multiscales) layout form, with each level's `spatial:shape`, and for an ortho store its `spatial:transform` (a basic store's levels have none: their positions come from the level's `latitude` and `longitude`). The full-resolution cube stays at the root, so the spectrum queries above are unchanged. Open a level by group for a quick band map:
 
 ```python
 import xarray as xr

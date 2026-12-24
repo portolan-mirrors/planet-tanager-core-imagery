@@ -37,19 +37,32 @@ DONE = ROOT / "work" / "pyramid_done.jsonl"
 LOCK = threading.Lock()
 
 
-def prepare(rel, item):
-    """Runs in a worker process: local metadata fixes, then the pyramid."""
+def prepare(rel, item, objects, full_upload):
+    """Runs in a worker process: local metadata fixes, then the pyramid. Returns the mode of
+    upload the store needs: "full" for a new pyramid, "json" for metadata repairs only."""
     import zarr
     from convert_zarr import ATTRIBUTION
     from patch_store_attrs import GOOD_LONG_NAME
-    from pyramid import add_pyramid, store_size
+    from pyramid import add_pyramid, repair, store_size
     path = SCRATCH / "zarr" / rel
     root = zarr.open_group(str(path), mode="r+")
+    mode = "full"
     if "multiscales" not in root.attrs:
+        # The local copy must be complete: a missing shard would read as fill values and
+        # be averaged into the overviews.
+        n0, _ = store_size(path)
+        if n0 != objects:
+            raise RuntimeError(f"{rel}: {n0} local objects, the bucket manifest lists {objects}")
         root.attrs["attribution"] = ATTRIBUTION.format(year=item[:4])
         if "good_wavelengths" in root:
             root["good_wavelengths"].attrs["long_name"] = GOOD_LONG_NAME
-    levels = add_pyramid(path)
+        levels = add_pyramid(path)
+    else:
+        # Pyramided locally already: a repair pass re-sends only metadata, while a store whose
+        # earlier upload never completed (not in pyramid_done.jsonl) is sent in full.
+        repair(path)
+        levels = None
+        mode = "full" if full_upload else "json"
     if levels is None:  # already pyramided locally: read the levels back
         levels = [{"level": e["asset"].split("/")[0], "shape": None}
                   for e in zarr.open_group(str(path)).attrs["multiscales"]["layout"][1:]]
@@ -57,14 +70,15 @@ def prepare(rel, item):
             arr = next(a for _n, a in zarr.open_group(str(path))[lv["level"]].arrays() if a.ndim == 3)
             lv["shape"] = list(arr.shape)
     n, b = store_size(path)
-    return rel, levels, n, b
+    return rel, levels, n, b, mode
 
 
-def upload(client, bucket, prefix, rel, workers=8):
+def upload(client, bucket, prefix, rel, mode, workers=8):
     store = SCRATCH / "zarr" / rel
     key0 = f"{prefix}/{rel}".lstrip("/")
     files = [f for f in store.rglob("*") if f.is_file()]
-    levels = [f for f in files if f.relative_to(store).parts[0].startswith("overview_")]
+    levels = [f for f in files if f.relative_to(store).parts[0].startswith("overview_")
+              and (mode == "full" or f.name == "zarr.json")]
     arrays = [f for f in files if f.name == "zarr.json" and f not in levels and f.parent != store]
     root = [store / "zarr.json"]
 
@@ -89,19 +103,30 @@ def main():
     p.add_argument("--workers", type=int, default=6)
     p.add_argument("--limit", type=int)
     p.add_argument("--finish", action="store_true")
+    p.add_argument("--repair", action="store_true",
+                   help="redo the stores already done: metadata repairs from tools/pyramid.py repair()")
     a = p.parse_args()
     rows = {r["rel"]: r for r in map(json.loads, MANIFEST.read_text().splitlines())}
-    done = {r["rel"]: r for r in map(json.loads, DONE.read_text().splitlines())} if DONE.exists() else {}
+    done = {}
+    if DONE.exists():
+        for r in map(json.loads, DONE.read_text().splitlines()):
+            done[r["rel"]] = r
     if a.finish:
-        missing = sorted(set(rows) - set(done))
+        missing = sorted(rel for rel, r in rows.items() if rel not in done and not r.get("levels"))
         if missing:
             raise SystemExit(f"{len(missing)} stores have no pyramid yet, e.g. {missing[0]}")
-        for rel, d in done.items():
+        for rel, d in done.items():  # the last record of a store wins (a repair follows the first)
             rows[rel].update(objects=d["objects"], bytes=d["bytes"], levels=d["levels"])
         MANIFEST.write_text("".join(json.dumps(r) + "\n" for r in rows.values()))
         print(f"manifest updated for {len(done)} stores")
         return 0
-    todo = [r for rel, r in sorted(rows.items()) if rel not in done]
+    # A store the converter already pyramided (its manifest row has levels) needs nothing here.
+    rows = {rel: r for rel, r in rows.items() if not r.get("levels") or rel in done}
+    if a.repair:
+        todo = [r for rel, r in sorted(rows.items()) if rel in done]
+        done = {}
+    else:
+        todo = [r for rel, r in sorted(rows.items()) if rel not in done]
     missing_local = [r["rel"] for r in todo if not (SCRATCH / "zarr" / r["rel"]).exists()]
     if missing_local:
         raise SystemExit(f"{len(missing_local)} stores are not under {SCRATCH}/zarr, e.g. {missing_local[0]}")
@@ -120,8 +145,8 @@ def main():
         return local.c
 
     def ship(res):
-        rel, levels, n, b = res
-        rn, rb = upload(client(), bucket, prefix, rel)
+        rel, levels, n, b, mode = res
+        rn, rb = upload(client(), bucket, prefix, rel, mode)
         if (rn, rb) != (n, b):
             raise RuntimeError(f"{rel}: bucket has {rn} objects, {rb} bytes; local {n}, {b}")
         with LOCK, DONE.open("a") as fh:
@@ -131,7 +156,7 @@ def main():
     fails = 0
     # Two uploads at a time with 8 threads each keeps the bucket at 16 parallel requests.
     with cf.ProcessPoolExecutor(a.workers) as pool, cf.ThreadPoolExecutor(2) as up:
-        futs = [pool.submit(prepare, r["rel"], r["item"]) for r in todo]
+        futs = [pool.submit(prepare, r["rel"], r["item"], r["objects"], not a.repair) for r in todo]
         ups = []
         for i, f in enumerate(cf.as_completed(futs), 1):
             try:
