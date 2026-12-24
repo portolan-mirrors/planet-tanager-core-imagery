@@ -1,0 +1,72 @@
+{
+  "version": 8,
+  "name": "Scenes by acquisition month",
+  "sources": {
+    "footprints": {
+      "type": "vector",
+      "url": "pmtiles://../footprints.pmtiles",
+      "minzoom": 0,
+      "maxzoom": 12,
+      "attribution": "Tanager STAC Data \u00a9 Planet Labs PBC"
+    }
+  },
+  "layers": [
+    {
+      "id": "footprints-fill",
+      "type": "fill",
+      "source": "footprints",
+      "source-layer": "footprints",
+      "minzoom": 5,
+      "paint": {
+        "fill-color": [
+          "step",
+          [
+            "get",
+            "month"
+          ],
+          "#e3f0b8",
+          202505,
+          "#a8d063",
+          202506,
+          "#5b9a2c"
+        ],
+        "fill-opacity": 0.55
+      }
+    },
+    {
+      "id": "footprints-line",
+      "type": "line",
+      "source": "footprints",
+      "source-layer": "footprints",
+      "minzoom": 5,
+      "paint": {
+        "line-color": "#222222",
+        "line-width": 1
+      }
+    },
+    {
+      "id": "centres",
+      "type": "circle",
+      "source": "footprints",
+      "source-layer": "centres",
+      "maxzoom": 7,
+      "paint": {
+        "circle-color": [
+          "step",
+          [
+            "get",
+            "month"
+          ],
+          "#e3f0b8",
+          202505,
+          "#a8d063",
+          202506,
+          "#5b9a2c"
+        ],
+        "circle-radius": 7,
+        "circle-stroke-color": "#222222",
+        "circle-stroke-width": 1
+      }
+    }
+  ]
+}

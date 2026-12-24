@@ -1,0 +1,705 @@
+{
+  "type": "Collection",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json"
+  ],
+  "id": "urban",
+  "title": "Tanager-1 Urban",
+  "description": "Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Urban applications. This collection mirrors Planet's [Urban](https://www.planet.com/data/stac/browser/tanager-core-imagery/urban/collection.json) collection: 58 scenes, each with its radiance and surface reflectance HDF5 cubes converted to Zarr v3 and its COGs linked in place. The [README](README.md) describes the scenes and the [AGENTS.md](AGENTS.md) shows how to read them.\n\nLicense: CC BY 4.0. Attribution required: \"Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved\", where [YEAR] is the year of capture. The Zarr stores are adapted material: preface the attribution with \"Adapted from\".",
+  "keywords": [
+    "Planet",
+    "Tanager-1",
+    "hyperspectral",
+    "imaging spectroscopy",
+    "tanager",
+    "urban",
+    "zarr"
+  ],
+  "license": "CC-BY-4.0",
+  "attribution": "Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved",
+  "providers": [
+    {
+      "name": "Planet Labs PBC",
+      "roles": [
+        "producer",
+        "licensor",
+        "processor"
+      ],
+      "url": "https://www.planet.com",
+      "description": "Builds and operates the Tanager-1 imaging spectrometer and produced every product in this catalog."
+    },
+    {
+      "name": "Portolan Mirrors",
+      "roles": [
+        "host"
+      ],
+      "url": "https://source.coop/portolan-mirrors/planet-tanager-core-imagery",
+      "email": "nissim@radiant.earth",
+      "description": "Mirrors Planet's Tanager open data, converts the HDF5 cubes to Zarr v3 and hosts the Zarr stores and metadata on Source Cooperative."
+    }
+  ],
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [
+          -122.76819693192827,
+          -34.97993090173719,
+          137.1154208494391,
+          53.32534623833208
+        ]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        [
+          "2024-10-25T18:50:51.283920Z",
+          "2025-10-29T16:55:01.943591Z"
+        ]
+      ]
+    }
+  },
+  "updated": "2026-12-24T16:12:00Z",
+  "summaries": {
+    "platform": [
+      "Planet"
+    ],
+    "constellation": [
+      "Tanager"
+    ],
+    "gsd": {
+      "minimum": 32.6,
+      "maximum": 40.01
+    },
+    "quality_category": [
+      "standard",
+      "test"
+    ],
+    "collection_mode": [
+      "maximum_sensitivity",
+      "standard_sensitivity"
+    ]
+  },
+  "item_assets": {
+    "basic_beta_udm": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "metadata",
+        "cloud",
+        "data-mask"
+      ],
+      "title": "Basic beta usable data mask GeoTIFF (Planet, linked in place)"
+    },
+    "basic_radiance_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original basic radiance HDF5 (Planet; converted to basic_radiance_zarr)"
+    },
+    "basic_radiance_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data"
+      ],
+      "title": "Basic (unprojected swath) top-of-atmosphere radiance Zarr v3 store (converted by this mirror)"
+    },
+    "basic_sr_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original basic surface reflectance HDF5 (Planet; converted to basic_sr_zarr)"
+    },
+    "basic_sr_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Basic (unprojected swath) surface reflectance Zarr v3 store (converted by this mirror)"
+    },
+    "geolocation_array": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Basic-product latitude/longitude geolocation GeoTIFF (Planet, linked in place)"
+    },
+    "ortho_beta_udm": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "metadata",
+        "cloud",
+        "data-mask"
+      ],
+      "title": "Orthorectified beta usable data mask COG (Planet, linked in place)"
+    },
+    "ortho_radiance_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original orthorectified radiance HDF5 (Planet; converted to ortho_radiance_zarr)"
+    },
+    "ortho_radiance_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data"
+      ],
+      "title": "Orthorectified top-of-atmosphere radiance Zarr v3 store (converted by this mirror)"
+    },
+    "ortho_sr_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original orthorectified surface reflectance HDF5 (Planet; converted to ortho_sr_zarr)"
+    },
+    "ortho_sr_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Orthorectified surface reflectance Zarr v3 store (converted by this mirror)"
+    },
+    "ortho_visual": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "visual",
+        "data"
+      ],
+      "title": "Orthorectified visual RGB COG (Planet, linked in place)"
+    },
+    "thumbnail": {
+      "type": "image/png",
+      "roles": [
+        "thumbnail"
+      ],
+      "title": "Scene thumbnail (Planet)"
+    }
+  },
+  "assets": {
+    "items": {
+      "href": "./items.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": [
+        "collection-mirror"
+      ],
+      "title": "stac-geoparquet index of this collection's items",
+      "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href.",
+      "file:size": 220421,
+      "file:checksum": "12201f3a8323ee46b4e9234a178026e80ca56773adeaff45e83dbf3fdbf1f440ff9d"
+    },
+    "overview": {
+      "href": "./overview.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "visual",
+        "overview"
+      ],
+      "title": "Overview mosaic of the scenes' visual RGB at 240 m (EPSG:3857)",
+      "description": "Planet's ortho_visual COGs resampled to 240 m in Web Mercator, for display only.",
+      "start_datetime": "2024-10-25T18:50:51.283920Z",
+      "end_datetime": "2025-10-29T16:55:01.943591Z",
+      "file:size": 2054269,
+      "file:checksum": "1220541ee9fe394787758a514634a09a38dc3dd57ad19278804a54a5fb5307a02d15"
+    },
+    "style-cloud": {
+      "href": "./styles/cloud.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style"
+      ],
+      "title": "Scenes by Planet cloud cover (%)",
+      "description": "Scene footprints coloured by Planet's cloud_percent, in whichever of the bands under 5, 5 to 20 and 20 and over hold scenes.",
+      "file:size": 1447,
+      "file:checksum": "1220ee83dffd7149e876ea4718d86e40f79f1c2522d2e1c4131803c1eb5275213bb3"
+    },
+    "style-mode": {
+      "href": "./styles/mode.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style"
+      ],
+      "title": "Scenes by imaging sensitivity mode",
+      "description": "Scene footprints coloured by Planet's collection_mode (imaging sensitivity mode).",
+      "file:size": 1535,
+      "file:checksum": "1220674332c508e9ddce6d9e0a4d8c1a8f86162d70364d17856f9ed2cd98b511f50f"
+    },
+    "style-month": {
+      "href": "./styles/month.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style",
+        "default"
+      ],
+      "title": "Scenes by acquisition month",
+      "description": "Scene footprints, and their centres at small scales, coloured by acquisition month (step legend).",
+      "file:size": 1522,
+      "file:checksum": "122034f623e9523a7e57f667ae3cbdc20ea0a9345bc574945a684b14677ee0845d25"
+    },
+    "style-quality": {
+      "href": "./styles/quality.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style"
+      ],
+      "title": "Scenes by Planet quality category",
+      "description": "Scene footprints coloured by Planet's quality_category (standard or test).",
+      "file:size": 1482,
+      "file:checksum": "1220955cc029925f99f77d8b573a63876196ff01526ea3ccca71fb2bd5ca6eb39063"
+    },
+    "thumbnail": {
+      "href": "./thumbnail.png",
+      "type": "image/png",
+      "roles": [
+        "thumbnail"
+      ],
+      "title": "Scene footprints over a basemap",
+      "description": "The default style rendered over Esri World Light Gray Base.",
+      "file:size": 307302,
+      "file:checksum": "1220862f909715f653a520ecce3d17748dc19f7fef9dde7d33c8d7a4691c2d8b77a6"
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "Planet Tanager Core Imagery"
+    },
+    {
+      "rel": "parent",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "Planet Tanager Core Imagery"
+    },
+    {
+      "rel": "self",
+      "href": "https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/urban/collection.json",
+      "type": "application/json"
+    },
+    {
+      "rel": "describedby",
+      "href": "./README.md",
+      "type": "text/markdown",
+      "title": "Urban README"
+    },
+    {
+      "rel": "agents",
+      "href": "./AGENTS.md",
+      "type": "text/markdown",
+      "title": "Urban agent guide"
+    },
+    {
+      "rel": "via",
+      "href": "https://www.planet.com/data/stac/browser/tanager-core-imagery/urban/collection.json",
+      "type": "text/html",
+      "title": "Planet's Urban collection in its STAC browser"
+    },
+    {
+      "rel": "canonical",
+      "href": "https://www.planet.com/data/stac/tanager-core-imagery/urban/collection.json",
+      "type": "application/json",
+      "title": "Planet's Urban STAC collection"
+    },
+    {
+      "rel": "license",
+      "href": "https://creativecommons.org/licenses/by/4.0/",
+      "type": "text/html",
+      "title": "CC BY 4.0"
+    },
+    {
+      "rel": "related",
+      "href": "https://planet.widen.net/s/cbzlrkfc9x/planet-userdocumentation-tanager",
+      "type": "text/html",
+      "title": "Tanager product specifications (Planet)"
+    },
+    {
+      "rel": "alternate",
+      "href": "https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/planet-tanager-core-imagery/urban/collection.json",
+      "type": "text/html",
+      "title": "Open in the data browser"
+    },
+    {
+      "rel": "vcs",
+      "href": "https://github.com/portolan-mirrors/planet-tanager-core-imagery",
+      "type": "text/html",
+      "title": "Source repository"
+    },
+    {
+      "rel": "issues",
+      "href": "https://github.com/portolan-mirrors/planet-tanager-core-imagery/issues",
+      "type": "text/html",
+      "title": "Report a problem"
+    },
+    {
+      "rel": "about",
+      "href": "https://source.coop/portolan-mirrors/planet-tanager-core-imagery",
+      "type": "text/html",
+      "title": "Hosting page on Source Cooperative"
+    },
+    {
+      "rel": "pmtiles",
+      "href": "./footprints.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "title": "Scene footprints and centres (vector tiles)",
+      "pmtiles:layers": [
+        "footprints",
+        "centres"
+      ]
+    },
+    {
+      "rel": "item",
+      "href": "./20241025_185051_28_4001/20241025_185051_28_4001.json",
+      "type": "application/geo+json",
+      "title": "Northridge, Northridge South Neighborhood Council District, Los Angeles, Los Angeles County, California, 91324, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20241025_185056_92_4001/20241025_185056_92_4001.json",
+      "type": "application/geo+json",
+      "title": "Malibu, Los Angeles County, California, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20241215_185902_00_4001/20241215_185902_00_4001.json",
+      "type": "application/geo+json",
+      "title": "Los Angeles County, California, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250213_142717_00_4001/20250213_142717_00_4001.json",
+      "type": "application/geo+json",
+      "title": "Primera Sección, Partido de Tigre, Buenos Aires, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250213_142737_31_4001/20250213_142737_31_4001.json",
+      "type": "application/geo+json",
+      "title": "Mitre, Villa Tesei, Partido de Hurlingham, Buenos Aires, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250223_165542_16_4001/20250223_165542_16_4001.json",
+      "type": "application/geo+json",
+      "title": "Colonia Usuluteca, Usulután, 3401, El Salvador"
+    },
+    {
+      "rel": "item",
+      "href": "./20250225_153627_16_4001/20250225_153627_16_4001.json",
+      "type": "application/geo+json",
+      "title": "Puerta Maraven, Parroquia Cardón, Municipio Carirubana, Falcon State, 4154, Venezuela"
+    },
+    {
+      "rel": "item",
+      "href": "./20250313_143015_00_4001/20250313_143015_00_4001.json",
+      "type": "application/geo+json",
+      "title": "Primera Sección, Partido de Tigre, Buenos Aires, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250313_143031_92_4001/20250313_143031_92_4001.json",
+      "type": "application/geo+json",
+      "title": "Don Torcuato, Partido de Tigre, Buenos Aires, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250313_143048_81_4001/20250313_143048_81_4001.json",
+      "type": "application/geo+json",
+      "title": "Castelar, Partido de Morón, Buenos Aires, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250407_035451_00_4001/20250407_035451_00_4001.json",
+      "type": "application/geo+json",
+      "title": "Khu phố 22, Phường Hiệp Bình, Thủ Đức, Ho Chi Minh City, Vietnam"
+    },
+    {
+      "rel": "item",
+      "href": "./20250407_035509_25_4001/20250407_035509_25_4001.json",
+      "type": "application/geo+json",
+      "title": "Xã Bình Hưng, Ho Chi Minh City, Vietnam"
+    },
+    {
+      "rel": "item",
+      "href": "./20250407_192247_40_4001/20250407_192247_40_4001.json",
+      "type": "application/geo+json",
+      "title": "Unincorporated Santa Monica Mountains, Los Angeles County, California, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250412_111800_00_4001/20250412_111800_00_4001.json",
+      "type": "application/geo+json",
+      "title": "East, Groningen, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250412_111804_16_4001/20250412_111804_16_4001.json",
+      "type": "application/geo+json",
+      "title": "Donderen, Tynaarlo, Drenthe, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250412_111808_32_4001/20250412_111808_32_4001.json",
+      "type": "application/geo+json",
+      "title": "Smilde, Midden-Drenthe, Drenthe, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250423_193451_57_4001/20250423_193451_57_4001.json",
+      "type": "application/geo+json",
+      "title": "Portland, Multnomah County, Oregon, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250426_111955_00_4001/20250426_111955_00_4001.json",
+      "type": "application/geo+json",
+      "title": "Almere Buiten, Almere, Flevoland, Netherlands, 1335 GR, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250426_111959_16_4001/20250426_111959_16_4001.json",
+      "type": "application/geo+json",
+      "title": "Eemnes, Utrecht, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250426_112003_32_4001/20250426_112003_32_4001.json",
+      "type": "application/geo+json",
+      "title": "De Bilt, Utrecht, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250503_020525_16_4001/20250503_020525_16_4001.json",
+      "type": "application/geo+json",
+      "title": "Hekinan, Aichi Prefecture, 447-0027, Japan"
+    },
+    {
+      "rel": "item",
+      "href": "./20250503_112042_00_4001/20250503_112042_00_4001.json",
+      "type": "application/geo+json",
+      "title": "Almere Buiten, Almere, Flevoland, Netherlands, 1335 GR, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250503_112046_16_4001/20250503_112046_16_4001.json",
+      "type": "application/geo+json",
+      "title": "Eemnes, Utrecht, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250503_112050_32_4001/20250503_112050_32_4001.json",
+      "type": "application/geo+json",
+      "title": "De Bilt, Utrecht, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250514_193937_64_4001/20250514_193937_64_4001.json",
+      "type": "application/geo+json",
+      "title": "Albany, Alameda County, California, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250515_080954_16_4001/20250515_080954_16_4001.json",
+      "type": "application/geo+json",
+      "title": "As Sali Municipality, Riyadh governorate, Riyadh Region, Saudi Arabia"
+    },
+    {
+      "rel": "item",
+      "href": "./20250516_164837_16_4001/20250516_164837_16_4001.json",
+      "type": "application/geo+json",
+      "title": "Jacksonville, Duval County, Florida, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250606_152952_74_4001/20250606_152952_74_4001.json",
+      "type": "application/geo+json",
+      "title": "Milluni Bajo, El Alto, Pedro Domingo Murillo, La Paz, Bolivia"
+    },
+    {
+      "rel": "item",
+      "href": "./20250626_144415_59_4001/20250626_144415_59_4001.json",
+      "type": "application/geo+json",
+      "title": "Primera Sección, Partido de Tigre, Buenos Aires, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250626_144419_75_4001/20250626_144419_75_4001.json",
+      "type": "application/geo+json",
+      "title": "Campo de Mayo, Partido de San Miguel, Buenos Aires, 1659, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250626_144423_91_4001/20250626_144423_91_4001.json",
+      "type": "application/geo+json",
+      "title": "Castelar, Partido de Morón, Buenos Aires, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250703_063928_86_4001/20250703_063928_86_4001.json",
+      "type": "application/geo+json",
+      "title": "Kurgancha, Baliqchi District, Andijan Region, 170300, Uzbekistan"
+    },
+    {
+      "rel": "item",
+      "href": "./20250704_165208_78_4001/20250704_165208_78_4001.json",
+      "type": "application/geo+json",
+      "title": "City of Rochester, Monroe County, New York, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250704_165212_93_4001/20250704_165212_93_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Rush, Monroe County, New York, 14543, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250712_100036_58_4001/20250712_100036_58_4001.json",
+      "type": "application/geo+json",
+      "title": "Ντεπώ, 5th District of Thessaloniki, Thessaloniki Municipal Unit, Municipality of Thessaloniki, Thessaloniki Regional Unit, Central Macedonia, Macedonia and Thrace, 546 46, Greece"
+    },
+    {
+      "rel": "item",
+      "href": "./20250712_100040_74_4001/20250712_100040_74_4001.json",
+      "type": "application/geo+json",
+      "title": "Επανομή, Thermaikos Municipality, Thessaloniki Regional Unit, Central Macedonia, Macedonia and Thrace, 575 00, Greece"
+    },
+    {
+      "rel": "item",
+      "href": "./20250724_144826_58_4001/20250724_144826_58_4001.json",
+      "type": "application/geo+json",
+      "title": "Primera Sección, Partido de Tigre, Buenos Aires, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250724_144830_83_4001/20250724_144830_83_4001.json",
+      "type": "application/geo+json",
+      "title": "Don Torcuato, Partido de Tigre, Buenos Aires, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250724_144835_07_4001/20250724_144835_07_4001.json",
+      "type": "application/geo+json",
+      "title": "Castelar, Partido de Morón, Buenos Aires, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250726_192343_21_4001/20250726_192343_21_4001.json",
+      "type": "application/geo+json",
+      "title": "Valencia, Los Angeles County, California, 91383, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250726_192403_06_4001/20250726_192403_06_4001.json",
+      "type": "application/geo+json",
+      "title": "Simi Valley, Ventura County, California, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250801_165548_86_4001/20250801_165548_86_4001.json",
+      "type": "application/geo+json",
+      "title": "City of Rochester, Monroe County, New York, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250801_165553_11_4001/20250801_165553_11_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Rush, Monroe County, New York, 14543, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250806_164239_82_4001/20250806_164239_82_4001.json",
+      "type": "application/geo+json",
+      "title": "Knoxdale-Merivale, Nepean, Ottawa, Eastern Ontario, Ontario, Canada"
+    },
+    {
+      "rel": "item",
+      "href": "./20250824_171853_67_4001/20250824_171853_67_4001.json",
+      "type": "application/geo+json",
+      "title": "Fraternidad Antorchista, Othón P. Blanco, Quintana Roo, 77029, Mexico"
+    },
+    {
+      "rel": "item",
+      "href": "./20250903_164719_92_4001/20250903_164719_92_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Webster, Monroe County, New York, 14580, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250911_191523_58_4001/20250911_191523_58_4001.json",
+      "type": "application/geo+json",
+      "title": "Salt Lake City, Salt Lake County, Utah, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250911_191547_88_4001/20250911_191547_88_4001.json",
+      "type": "application/geo+json",
+      "title": "South Jordan, Salt Lake County, Utah, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250914_171527_18_4001/20250914_171527_18_4001.json",
+      "type": "application/geo+json",
+      "title": "Melvindale, Wayne County, Michigan, 48122, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250916_144245_51_4001/20250916_144245_51_4001.json",
+      "type": "application/geo+json",
+      "title": "Campo de Mayo, Partido de San Miguel, Buenos Aires, 1659, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250916_144249_76_4001/20250916_144249_76_4001.json",
+      "type": "application/geo+json",
+      "title": "Libertad, Partido de Merlo, Buenos Aires, 1716, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250916_144254_01_4001/20250916_144254_01_4001.json",
+      "type": "application/geo+json",
+      "title": "Virrey Del Pino, Partido de La Matanza, Buenos Aires, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250918_112731_80_4001/20250918_112731_80_4001.json",
+      "type": "application/geo+json",
+      "title": "Serémange-Erzange, Thionville, Moselle, Grand Est, Metropolitan France, 57290, France"
+    },
+    {
+      "rel": "item",
+      "href": "./20250919_170238_88_4001/20250919_170238_88_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Pittsford, Monroe County, New York, 14534, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250920_193148_33_4001/20250920_193148_33_4001.json",
+      "type": "application/geo+json",
+      "title": "Warner Center, Woodland Hills-Warner Center Neighborhood Council District, Los Angeles, Los Angeles County, California, 91367, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20251001_165054_91_4001/20251001_165054_91_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Pittsford, Monroe County, New York, 14534, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20251015_165301_89_4001/20251015_165301_89_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Henrietta, Monroe County, New York, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20251029_165501_94_4001/20251029_165501_94_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Henrietta, Monroe County, New York, United States"
+    }
+  ]
+}

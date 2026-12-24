@@ -1,0 +1,375 @@
+{
+  "type": "Collection",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json"
+  ],
+  "id": "snow-ice",
+  "title": "Tanager-1 Snow and Ice",
+  "description": "Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Snow and Ice applications. This collection mirrors Planet's [Snow and Ice](https://www.planet.com/data/stac/browser/tanager-core-imagery/snow-ice/collection.json) collection: 7 scenes, each with its radiance and surface reflectance HDF5 cubes converted to Zarr v3 and its COGs linked in place. The [README](README.md) describes the scenes and the [AGENTS.md](AGENTS.md) shows how to read them.\n\nLicense: CC BY 4.0. Attribution required: \"Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved\", where [YEAR] is the year of capture. The Zarr stores are adapted material: preface the attribution with \"Adapted from\".",
+  "keywords": [
+    "Planet",
+    "Tanager-1",
+    "hyperspectral",
+    "imaging spectroscopy",
+    "snow/ice",
+    "tanager",
+    "zarr"
+  ],
+  "license": "CC-BY-4.0",
+  "attribution": "Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved",
+  "providers": [
+    {
+      "name": "Planet Labs PBC",
+      "roles": [
+        "producer",
+        "licensor",
+        "processor"
+      ],
+      "url": "https://www.planet.com",
+      "description": "Builds and operates the Tanager-1 imaging spectrometer and produced every product in this catalog."
+    },
+    {
+      "name": "Portolan Mirrors",
+      "roles": [
+        "host"
+      ],
+      "url": "https://source.coop/portolan-mirrors/planet-tanager-core-imagery",
+      "email": "nissim@radiant.earth",
+      "description": "Mirrors Planet's Tanager open data, converts the HDF5 cubes to Zarr v3 and hosts the Zarr stores and metadata on Source Cooperative."
+    }
+  ],
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [
+          -158.58874500600015,
+          55.93863795212564,
+          165.12249253423218,
+          76.06218747985285
+        ]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        [
+          "2025-04-11T16:34:21.163402Z",
+          "2025-06-06T18:12:48.582000Z"
+        ]
+      ]
+    }
+  },
+  "updated": "2026-12-24T16:12:00Z",
+  "summaries": {
+    "platform": [
+      "Planet"
+    ],
+    "constellation": [
+      "Tanager"
+    ],
+    "gsd": {
+      "minimum": 33.15,
+      "maximum": 38.98
+    },
+    "quality_category": [
+      "standard"
+    ],
+    "collection_mode": [
+      "standard_sensitivity"
+    ]
+  },
+  "item_assets": {
+    "basic_beta_udm": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "metadata",
+        "cloud",
+        "data-mask"
+      ],
+      "title": "Basic beta usable data mask GeoTIFF (Planet, linked in place)"
+    },
+    "basic_radiance_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original basic radiance HDF5 (Planet; converted to basic_radiance_zarr)"
+    },
+    "basic_radiance_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data"
+      ],
+      "title": "Basic (unprojected swath) top-of-atmosphere radiance Zarr v3 store (converted by this mirror)"
+    },
+    "basic_sr_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original basic surface reflectance HDF5 (Planet; converted to basic_sr_zarr)"
+    },
+    "basic_sr_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Basic (unprojected swath) surface reflectance Zarr v3 store (converted by this mirror)"
+    },
+    "geolocation_array": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Basic-product latitude/longitude geolocation GeoTIFF (Planet, linked in place)"
+    },
+    "ortho_beta_udm": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "metadata",
+        "cloud",
+        "data-mask"
+      ],
+      "title": "Orthorectified beta usable data mask COG (Planet, linked in place)"
+    },
+    "ortho_radiance_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original orthorectified radiance HDF5 (Planet; converted to ortho_radiance_zarr)"
+    },
+    "ortho_radiance_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data"
+      ],
+      "title": "Orthorectified top-of-atmosphere radiance Zarr v3 store (converted by this mirror)"
+    },
+    "ortho_sr_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original orthorectified surface reflectance HDF5 (Planet; converted to ortho_sr_zarr)"
+    },
+    "ortho_sr_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Orthorectified surface reflectance Zarr v3 store (converted by this mirror)"
+    },
+    "ortho_visual": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "visual",
+        "data"
+      ],
+      "title": "Orthorectified visual RGB COG (Planet, linked in place)"
+    },
+    "thumbnail": {
+      "type": "image/png",
+      "roles": [
+        "thumbnail"
+      ],
+      "title": "Scene thumbnail (Planet)"
+    }
+  },
+  "assets": {
+    "items": {
+      "href": "./items.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": [
+        "collection-mirror"
+      ],
+      "title": "stac-geoparquet index of this collection's items",
+      "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href.",
+      "file:size": 152224,
+      "file:checksum": "1220bf4f08f554eac6d27a4fb67e6424cb284ed6bc0f3066269754b89df4cd71022f"
+    },
+    "overview": {
+      "href": "./overview.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "visual",
+        "overview"
+      ],
+      "title": "Overview mosaic of the scenes' visual RGB at 240 m (EPSG:3857)",
+      "description": "Planet's ortho_visual COGs resampled to 240 m in Web Mercator, for display only.",
+      "start_datetime": "2025-04-11T16:34:21.163402Z",
+      "end_datetime": "2025-06-06T18:12:48.582000Z",
+      "file:size": 1527683,
+      "file:checksum": "122053fe3096783a0065599a3fdc0cad305bcd8c8c216c7e01e8bf81222cd23824ca"
+    },
+    "style-cloud": {
+      "href": "./styles/cloud.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style"
+      ],
+      "title": "Scenes by Planet cloud cover (%)",
+      "description": "Scene footprints coloured by Planet's cloud_percent, in whichever of the bands under 5, 5 to 20 and 20 and over hold scenes.",
+      "file:size": 1377,
+      "file:checksum": "12208a32b01baa2086416f7eee0ca6fc35be2b54b73e828ee5454cc659b330917bc2"
+    },
+    "style-month": {
+      "href": "./styles/month.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style",
+        "default"
+      ],
+      "title": "Scenes by acquisition month",
+      "description": "Scene footprints, and their centres at small scales, coloured by acquisition month (step legend).",
+      "file:size": 1444,
+      "file:checksum": "1220993da19116a74baeee538f58d75c90b6e5963bdfcc7eb38ea6cdffdb3cd4ed37"
+    },
+    "thumbnail": {
+      "href": "./thumbnail.png",
+      "type": "image/png",
+      "roles": [
+        "thumbnail"
+      ],
+      "title": "Scene footprints over a basemap",
+      "description": "The default style rendered over Esri World Light Gray Base.",
+      "file:size": 300357,
+      "file:checksum": "12208283682eed90d8976ae74f3e639e2334b485890f1b340032a041935cfccb9ce9"
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "Planet Tanager Core Imagery"
+    },
+    {
+      "rel": "parent",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "Planet Tanager Core Imagery"
+    },
+    {
+      "rel": "self",
+      "href": "https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/snow-ice/collection.json",
+      "type": "application/json"
+    },
+    {
+      "rel": "describedby",
+      "href": "./README.md",
+      "type": "text/markdown",
+      "title": "Snow and Ice README"
+    },
+    {
+      "rel": "agents",
+      "href": "./AGENTS.md",
+      "type": "text/markdown",
+      "title": "Snow and Ice agent guide"
+    },
+    {
+      "rel": "via",
+      "href": "https://www.planet.com/data/stac/browser/tanager-core-imagery/snow-ice/collection.json",
+      "type": "text/html",
+      "title": "Planet's Snow and Ice collection in its STAC browser"
+    },
+    {
+      "rel": "canonical",
+      "href": "https://www.planet.com/data/stac/tanager-core-imagery/snow-ice/collection.json",
+      "type": "application/json",
+      "title": "Planet's Snow and Ice STAC collection"
+    },
+    {
+      "rel": "license",
+      "href": "https://creativecommons.org/licenses/by/4.0/",
+      "type": "text/html",
+      "title": "CC BY 4.0"
+    },
+    {
+      "rel": "related",
+      "href": "https://planet.widen.net/s/cbzlrkfc9x/planet-userdocumentation-tanager",
+      "type": "text/html",
+      "title": "Tanager product specifications (Planet)"
+    },
+    {
+      "rel": "alternate",
+      "href": "https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/planet-tanager-core-imagery/snow-ice/collection.json",
+      "type": "text/html",
+      "title": "Open in the data browser"
+    },
+    {
+      "rel": "vcs",
+      "href": "https://github.com/portolan-mirrors/planet-tanager-core-imagery",
+      "type": "text/html",
+      "title": "Source repository"
+    },
+    {
+      "rel": "issues",
+      "href": "https://github.com/portolan-mirrors/planet-tanager-core-imagery/issues",
+      "type": "text/html",
+      "title": "Report a problem"
+    },
+    {
+      "rel": "about",
+      "href": "https://source.coop/portolan-mirrors/planet-tanager-core-imagery",
+      "type": "text/html",
+      "title": "Hosting page on Source Cooperative"
+    },
+    {
+      "rel": "pmtiles",
+      "href": "./footprints.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "title": "Scene footprints and centres (vector tiles)",
+      "pmtiles:layers": [
+        "footprints",
+        "centres"
+      ]
+    },
+    {
+      "rel": "item",
+      "href": "./20250411_163421_16_4001/20250411_163421_16_4001.json",
+      "type": "application/geo+json",
+      "title": "Qikiqtaaluk Region, Nunavut, Canada"
+    },
+    {
+      "rel": "item",
+      "href": "./20250419_173128_87_4001/20250419_173128_87_4001.json",
+      "type": "application/geo+json",
+      "title": "Qikiqtaaluk Region, Nunavut, Canada"
+    },
+    {
+      "rel": "item",
+      "href": "./20250511_011730_87_4001/20250511_011730_87_4001.json",
+      "type": "application/geo+json",
+      "title": "Bilibinsky District, Chukotka Autonomous Okrug, Far Eastern Federal District, Russia"
+    },
+    {
+      "rel": "item",
+      "href": "./20250514_223907_74_4001/20250514_223907_74_4001.json",
+      "type": "application/geo+json",
+      "title": "Unorganized Borough, Alaska, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250515_202305_00_4001/20250515_202305_00_4001.json",
+      "type": "application/geo+json",
+      "title": "Inuvialuit Settlement Region, Inuvik Region, Northwest Territories, Canada"
+    },
+    {
+      "rel": "item",
+      "href": "./20250516_132954_74_4001/20250516_132954_74_4001.json",
+      "type": "application/geo+json",
+      "title": "Offshore Greenland"
+    },
+    {
+      "rel": "item",
+      "href": "./20250606_181248_58_4001/20250606_181248_58_4001.json",
+      "type": "application/geo+json",
+      "title": "Sirmilik National Park, Qikiqtaaluk Region, Nunavut, Canada"
+    }
+  ]
+}

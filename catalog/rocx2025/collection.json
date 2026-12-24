@@ -1,0 +1,429 @@
+{
+  "type": "Collection",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json"
+  ],
+  "id": "rocx2025",
+  "title": "Tanager-1 ROCX 2025",
+  "description": "Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for ROCX 2025 applications. This collection mirrors Planet's [ROCX 2025](https://www.planet.com/data/stac/browser/tanager-core-imagery/ROCX2025/collection.json) collection: 16 scenes, each with its radiance and surface reflectance HDF5 cubes converted to Zarr v3 and its COGs linked in place. The [README](README.md) describes the scenes and the [AGENTS.md](AGENTS.md) shows how to read them.\n\nLicense: CC BY 4.0. Attribution required: \"Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved\", where [YEAR] is the year of capture. The Zarr stores are adapted material: preface the attribution with \"Adapted from\".",
+  "keywords": [
+    "Planet",
+    "ROCX2025",
+    "Tanager-1",
+    "hyperspectral",
+    "imaging spectroscopy",
+    "tanager",
+    "zarr"
+  ],
+  "license": "CC-BY-4.0",
+  "attribution": "Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved",
+  "providers": [
+    {
+      "name": "Planet Labs PBC",
+      "roles": [
+        "producer",
+        "licensor",
+        "processor"
+      ],
+      "url": "https://www.planet.com",
+      "description": "Builds and operates the Tanager-1 imaging spectrometer and produced every product in this catalog."
+    },
+    {
+      "name": "Portolan Mirrors",
+      "roles": [
+        "host"
+      ],
+      "url": "https://source.coop/portolan-mirrors/planet-tanager-core-imagery",
+      "email": "nissim@radiant.earth",
+      "description": "Mirrors Planet's Tanager open data, converts the HDF5 cubes to Zarr v3 and hosts the Zarr stores and metadata on Source Cooperative."
+    }
+  ],
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [
+          -77.77036876048743,
+          42.903936253959145,
+          -77.30193512878917,
+          43.415879224761575
+        ]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        [
+          "2025-07-04T16:52:04.617000Z",
+          "2025-10-29T16:55:01.943591Z"
+        ]
+      ]
+    }
+  },
+  "updated": "2026-12-24T16:12:00Z",
+  "summaries": {
+    "platform": [
+      "Planet"
+    ],
+    "constellation": [
+      "Tanager"
+    ],
+    "gsd": {
+      "minimum": 34.82,
+      "maximum": 36.38
+    },
+    "quality_category": [
+      "standard"
+    ],
+    "collection_mode": [
+      "standard_sensitivity"
+    ]
+  },
+  "item_assets": {
+    "basic_beta_udm": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "metadata",
+        "cloud",
+        "data-mask"
+      ],
+      "title": "Basic beta usable data mask GeoTIFF (Planet, linked in place)"
+    },
+    "basic_radiance_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original basic radiance HDF5 (Planet; converted to basic_radiance_zarr)"
+    },
+    "basic_radiance_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data"
+      ],
+      "title": "Basic (unprojected swath) top-of-atmosphere radiance Zarr v3 store (converted by this mirror)"
+    },
+    "basic_sr_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original basic surface reflectance HDF5 (Planet; converted to basic_sr_zarr)"
+    },
+    "basic_sr_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Basic (unprojected swath) surface reflectance Zarr v3 store (converted by this mirror)"
+    },
+    "geolocation_array": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Basic-product latitude/longitude geolocation GeoTIFF (Planet, linked in place)"
+    },
+    "ortho_beta_udm": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "metadata",
+        "cloud",
+        "data-mask"
+      ],
+      "title": "Orthorectified beta usable data mask COG (Planet, linked in place)"
+    },
+    "ortho_radiance_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original orthorectified radiance HDF5 (Planet; converted to ortho_radiance_zarr)"
+    },
+    "ortho_radiance_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data"
+      ],
+      "title": "Orthorectified top-of-atmosphere radiance Zarr v3 store (converted by this mirror)"
+    },
+    "ortho_sr_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original orthorectified surface reflectance HDF5 (Planet; converted to ortho_sr_zarr)"
+    },
+    "ortho_sr_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Orthorectified surface reflectance Zarr v3 store (converted by this mirror)"
+    },
+    "ortho_visual": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "visual",
+        "data"
+      ],
+      "title": "Orthorectified visual RGB COG (Planet, linked in place)"
+    },
+    "thumbnail": {
+      "type": "image/png",
+      "roles": [
+        "thumbnail"
+      ],
+      "title": "Scene thumbnail (Planet)"
+    }
+  },
+  "assets": {
+    "items": {
+      "href": "./items.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": [
+        "collection-mirror"
+      ],
+      "title": "stac-geoparquet index of this collection's items",
+      "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href.",
+      "file:size": 169930,
+      "file:checksum": "12203b962edc31ccc535a9f80fa9cf2dc0e09cf3509f78f6153159b8d1e5a00bb2eb"
+    },
+    "overview": {
+      "href": "./overview.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "visual",
+        "overview"
+      ],
+      "title": "Overview mosaic of the scenes' visual RGB at 240 m (EPSG:3857)",
+      "description": "Planet's ortho_visual COGs resampled to 240 m in Web Mercator, for display only.",
+      "start_datetime": "2025-07-04T16:52:04.617000Z",
+      "end_datetime": "2025-10-29T16:55:01.943591Z",
+      "file:size": 104124,
+      "file:checksum": "122084cf7dc688d3bd6d0c9ba5df5b91f5c6d21b3d6de507e7d2bd9d07fcd27affe5"
+    },
+    "style-cloud": {
+      "href": "./styles/cloud.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style"
+      ],
+      "title": "Scenes by Planet cloud cover (%)",
+      "description": "Scene footprints coloured by Planet's cloud_percent, in whichever of the bands under 5, 5 to 20 and 20 and over hold scenes.",
+      "file:size": 1377,
+      "file:checksum": "12208a32b01baa2086416f7eee0ca6fc35be2b54b73e828ee5454cc659b330917bc2"
+    },
+    "style-month": {
+      "href": "./styles/month.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style",
+        "default"
+      ],
+      "title": "Scenes by acquisition month",
+      "description": "Scene footprints, and their centres at small scales, coloured by acquisition month (step legend).",
+      "file:size": 1522,
+      "file:checksum": "12207869b4f421adbc750c5667528c0a9ede29d81a262b7c46a0bd66e7a79b3849a0"
+    },
+    "thumbnail": {
+      "href": "./thumbnail.png",
+      "type": "image/png",
+      "roles": [
+        "thumbnail"
+      ],
+      "title": "Scene footprints over a basemap",
+      "description": "The default style rendered over Esri World Light Gray Base.",
+      "file:size": 257678,
+      "file:checksum": "1220b60916f62f3dc3e3dbfd762f0d9354d5a71bd5b8ddefa9067c88ff6f214aa96e"
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "Planet Tanager Core Imagery"
+    },
+    {
+      "rel": "parent",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "Planet Tanager Core Imagery"
+    },
+    {
+      "rel": "self",
+      "href": "https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/rocx2025/collection.json",
+      "type": "application/json"
+    },
+    {
+      "rel": "describedby",
+      "href": "./README.md",
+      "type": "text/markdown",
+      "title": "ROCX 2025 README"
+    },
+    {
+      "rel": "agents",
+      "href": "./AGENTS.md",
+      "type": "text/markdown",
+      "title": "ROCX 2025 agent guide"
+    },
+    {
+      "rel": "via",
+      "href": "https://www.planet.com/data/stac/browser/tanager-core-imagery/ROCX2025/collection.json",
+      "type": "text/html",
+      "title": "Planet's ROCX 2025 collection in its STAC browser"
+    },
+    {
+      "rel": "canonical",
+      "href": "https://www.planet.com/data/stac/tanager-core-imagery/ROCX2025/collection.json",
+      "type": "application/json",
+      "title": "Planet's ROCX 2025 STAC collection"
+    },
+    {
+      "rel": "license",
+      "href": "https://creativecommons.org/licenses/by/4.0/",
+      "type": "text/html",
+      "title": "CC BY 4.0"
+    },
+    {
+      "rel": "related",
+      "href": "https://planet.widen.net/s/cbzlrkfc9x/planet-userdocumentation-tanager",
+      "type": "text/html",
+      "title": "Tanager product specifications (Planet)"
+    },
+    {
+      "rel": "alternate",
+      "href": "https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/planet-tanager-core-imagery/rocx2025/collection.json",
+      "type": "text/html",
+      "title": "Open in the data browser"
+    },
+    {
+      "rel": "vcs",
+      "href": "https://github.com/portolan-mirrors/planet-tanager-core-imagery",
+      "type": "text/html",
+      "title": "Source repository"
+    },
+    {
+      "rel": "issues",
+      "href": "https://github.com/portolan-mirrors/planet-tanager-core-imagery/issues",
+      "type": "text/html",
+      "title": "Report a problem"
+    },
+    {
+      "rel": "about",
+      "href": "https://source.coop/portolan-mirrors/planet-tanager-core-imagery",
+      "type": "text/html",
+      "title": "Hosting page on Source Cooperative"
+    },
+    {
+      "rel": "pmtiles",
+      "href": "./footprints.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "title": "Scene footprints and centres (vector tiles)",
+      "pmtiles:layers": [
+        "footprints",
+        "centres"
+      ]
+    },
+    {
+      "rel": "item",
+      "href": "./20250704_165204_61_4001/20250704_165204_61_4001.json",
+      "type": "application/geo+json",
+      "title": "Monroe County, New York, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250704_165208_78_4001/20250704_165208_78_4001.json",
+      "type": "application/geo+json",
+      "title": "City of Rochester, Monroe County, New York, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250704_165212_93_4001/20250704_165212_93_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Rush, Monroe County, New York, 14543, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250801_165544_61_4001/20250801_165544_61_4001.json",
+      "type": "application/geo+json",
+      "title": "Monroe County, New York, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250801_165548_86_4001/20250801_165548_86_4001.json",
+      "type": "application/geo+json",
+      "title": "City of Rochester, Monroe County, New York, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250801_165553_11_4001/20250801_165553_11_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Rush, Monroe County, New York, 14543, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250903_164714_08_4001/20250903_164714_08_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Webster, Monroe County, New York, 14580, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250903_164719_92_4001/20250903_164719_92_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Webster, Monroe County, New York, 14580, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250919_170233_04_4001/20250919_170233_04_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Webster, Monroe County, New York, 14580, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250919_170238_88_4001/20250919_170238_88_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Pittsford, Monroe County, New York, 14534, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20251001_165049_07_4001/20251001_165049_07_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Webster, Monroe County, New York, 14580, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20251001_165054_91_4001/20251001_165054_91_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Pittsford, Monroe County, New York, 14534, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20251015_165255_92_4001/20251015_165255_92_4001.json",
+      "type": "application/geo+json",
+      "title": "Monroe County, New York, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20251015_165301_89_4001/20251015_165301_89_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Henrietta, Monroe County, New York, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20251029_165455_83_4001/20251029_165455_83_4001.json",
+      "type": "application/geo+json",
+      "title": "Monroe County, New York, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20251029_165501_94_4001/20251029_165501_94_4001.json",
+      "type": "application/geo+json",
+      "title": "Town of Henrietta, Monroe County, New York, United States"
+    }
+  ]
+}

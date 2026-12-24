@@ -1,0 +1,643 @@
+{
+  "type": "Collection",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json"
+  ],
+  "id": "agriculture",
+  "title": "Tanager-1 Agriculture",
+  "description": "Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Agriculture applications. This collection mirrors Planet's [Agriculture](https://www.planet.com/data/stac/browser/tanager-core-imagery/agriculture/collection.json) collection: 44 scenes, each with its radiance and surface reflectance HDF5 cubes converted to Zarr v3 and its COGs linked in place. The [README](README.md) describes the scenes and the [AGENTS.md](AGENTS.md) shows how to read them.\n\nLicense: CC BY 4.0. Attribution required: \"Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved\", where [YEAR] is the year of capture. The Zarr stores are adapted material: preface the attribution with \"Adapted from\".",
+  "keywords": [
+    "Planet",
+    "Tanager-1",
+    "agriculture",
+    "hyperspectral",
+    "imaging spectroscopy",
+    "tanager",
+    "zarr"
+  ],
+  "license": "CC-BY-4.0",
+  "attribution": "Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved",
+  "providers": [
+    {
+      "name": "Planet Labs PBC",
+      "roles": [
+        "producer",
+        "licensor",
+        "processor"
+      ],
+      "url": "https://www.planet.com",
+      "description": "Builds and operates the Tanager-1 imaging spectrometer and produced every product in this catalog."
+    },
+    {
+      "name": "Portolan Mirrors",
+      "roles": [
+        "host"
+      ],
+      "url": "https://source.coop/portolan-mirrors/planet-tanager-core-imagery",
+      "email": "nissim@radiant.earth",
+      "description": "Mirrors Planet's Tanager open data, converts the HDF5 cubes to Zarr v3 and hosts the Zarr stores and metadata on Source Cooperative."
+    }
+  ],
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [
+          -122.03417964537175,
+          -34.97993090173719,
+          148.78876457304023,
+          56.345874664333316
+        ]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        [
+          "2025-01-14T06:20:56.925880Z",
+          "2025-09-29T08:59:22.067891Z"
+        ]
+      ]
+    }
+  },
+  "updated": "2026-12-24T16:12:00Z",
+  "summaries": {
+    "platform": [
+      "Planet"
+    ],
+    "constellation": [
+      "Tanager"
+    ],
+    "gsd": {
+      "minimum": 31.82,
+      "maximum": 39.6
+    },
+    "quality_category": [
+      "standard",
+      "test"
+    ],
+    "collection_mode": [
+      "maximum_sensitivity",
+      "standard_sensitivity"
+    ]
+  },
+  "item_assets": {
+    "basic_beta_udm": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "metadata",
+        "cloud",
+        "data-mask"
+      ],
+      "title": "Basic beta usable data mask GeoTIFF (Planet, linked in place)"
+    },
+    "basic_radiance_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original basic radiance HDF5 (Planet; converted to basic_radiance_zarr)"
+    },
+    "basic_radiance_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data"
+      ],
+      "title": "Basic (unprojected swath) top-of-atmosphere radiance Zarr v3 store (converted by this mirror)"
+    },
+    "basic_sr_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original basic surface reflectance HDF5 (Planet; converted to basic_sr_zarr)"
+    },
+    "basic_sr_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Basic (unprojected swath) surface reflectance Zarr v3 store (converted by this mirror)"
+    },
+    "geolocation_array": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Basic-product latitude/longitude geolocation GeoTIFF (Planet, linked in place)"
+    },
+    "ortho_beta_udm": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "metadata",
+        "cloud",
+        "data-mask"
+      ],
+      "title": "Orthorectified beta usable data mask COG (Planet, linked in place)"
+    },
+    "ortho_ql_ch4": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "data"
+      ],
+      "title": "Methane quicklook COG, not quantitative (Planet, linked in place)"
+    },
+    "ortho_radiance_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original orthorectified radiance HDF5 (Planet; converted to ortho_radiance_zarr)"
+    },
+    "ortho_radiance_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data"
+      ],
+      "title": "Orthorectified top-of-atmosphere radiance Zarr v3 store (converted by this mirror)"
+    },
+    "ortho_sr_hdf5": {
+      "type": "application/x-hdf5",
+      "roles": [
+        "source"
+      ],
+      "title": "Original orthorectified surface reflectance HDF5 (Planet; converted to ortho_sr_zarr)"
+    },
+    "ortho_sr_zarr": {
+      "type": "application/vnd.zarr; version=3",
+      "roles": [
+        "data",
+        "reflectance"
+      ],
+      "title": "Orthorectified surface reflectance Zarr v3 store (converted by this mirror)"
+    },
+    "ortho_visual": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "visual",
+        "data"
+      ],
+      "title": "Orthorectified visual RGB COG (Planet, linked in place)"
+    },
+    "ql_ch4_json": {
+      "type": "application/geo+json",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Methane plume points GeoJSON (Planet, linked in place)"
+    },
+    "recent_monthly_mosaic": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "visual",
+        "data"
+      ],
+      "title": "PlanetScope reference mosaic COG (Planet, linked in place)"
+    },
+    "thumbnail": {
+      "type": "image/png",
+      "roles": [
+        "thumbnail"
+      ],
+      "title": "Scene thumbnail (Planet)"
+    }
+  },
+  "assets": {
+    "items": {
+      "href": "./items.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": [
+        "collection-mirror"
+      ],
+      "title": "stac-geoparquet index of this collection's items",
+      "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href.",
+      "file:size": 219263,
+      "file:checksum": "1220674e0d9f328152f54a078c44fe1bcfeb9d4d97ab51f38f677d1fd5eb461365d4"
+    },
+    "overview": {
+      "href": "./overview.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "visual",
+        "overview"
+      ],
+      "title": "Overview mosaic of the scenes' visual RGB at 240 m (EPSG:3857)",
+      "description": "Planet's ortho_visual COGs resampled to 240 m in Web Mercator, for display only.",
+      "start_datetime": "2025-01-14T06:20:56.925880Z",
+      "end_datetime": "2025-09-29T08:59:22.067891Z",
+      "file:size": 2123459,
+      "file:checksum": "122033a759c9e41e3f7945ffaf3ae110c5ebd7a5a6b90cd35294dc4677938263de87"
+    },
+    "style-cloud": {
+      "href": "./styles/cloud.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style"
+      ],
+      "title": "Scenes by Planet cloud cover (%)",
+      "description": "Scene footprints coloured by Planet's cloud_percent, in whichever of the bands under 5, 5 to 20 and 20 and over hold scenes.",
+      "file:size": 1377,
+      "file:checksum": "12208a32b01baa2086416f7eee0ca6fc35be2b54b73e828ee5454cc659b330917bc2"
+    },
+    "style-mode": {
+      "href": "./styles/mode.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style"
+      ],
+      "title": "Scenes by imaging sensitivity mode",
+      "description": "Scene footprints coloured by Planet's collection_mode (imaging sensitivity mode).",
+      "file:size": 1535,
+      "file:checksum": "1220674332c508e9ddce6d9e0a4d8c1a8f86162d70364d17856f9ed2cd98b511f50f"
+    },
+    "style-month": {
+      "href": "./styles/month.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style",
+        "default"
+      ],
+      "title": "Scenes by acquisition month",
+      "description": "Scene footprints, and their centres at small scales, coloured by acquisition month (step legend).",
+      "file:size": 1522,
+      "file:checksum": "12206ce663f7250d82a469fcdf765bd85ce32abc83825ef2a5b0d9e51489e29e21af"
+    },
+    "style-quality": {
+      "href": "./styles/quality.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style"
+      ],
+      "title": "Scenes by Planet quality category",
+      "description": "Scene footprints coloured by Planet's quality_category (standard or test).",
+      "file:size": 1482,
+      "file:checksum": "1220955cc029925f99f77d8b573a63876196ff01526ea3ccca71fb2bd5ca6eb39063"
+    },
+    "thumbnail": {
+      "href": "./thumbnail.png",
+      "type": "image/png",
+      "roles": [
+        "thumbnail"
+      ],
+      "title": "Scene footprints over a basemap",
+      "description": "The default style rendered over Esri World Light Gray Base.",
+      "file:size": 310758,
+      "file:checksum": "12209d12d76ff2e248fe587e92a284d03a16d17f5ac8324ed6b5e290a678539f0d41"
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "Planet Tanager Core Imagery"
+    },
+    {
+      "rel": "parent",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "Planet Tanager Core Imagery"
+    },
+    {
+      "rel": "self",
+      "href": "https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/agriculture/collection.json",
+      "type": "application/json"
+    },
+    {
+      "rel": "describedby",
+      "href": "./README.md",
+      "type": "text/markdown",
+      "title": "Agriculture README"
+    },
+    {
+      "rel": "agents",
+      "href": "./AGENTS.md",
+      "type": "text/markdown",
+      "title": "Agriculture agent guide"
+    },
+    {
+      "rel": "via",
+      "href": "https://www.planet.com/data/stac/browser/tanager-core-imagery/agriculture/collection.json",
+      "type": "text/html",
+      "title": "Planet's Agriculture collection in its STAC browser"
+    },
+    {
+      "rel": "canonical",
+      "href": "https://www.planet.com/data/stac/tanager-core-imagery/agriculture/collection.json",
+      "type": "application/json",
+      "title": "Planet's Agriculture STAC collection"
+    },
+    {
+      "rel": "license",
+      "href": "https://creativecommons.org/licenses/by/4.0/",
+      "type": "text/html",
+      "title": "CC BY 4.0"
+    },
+    {
+      "rel": "related",
+      "href": "https://planet.widen.net/s/cbzlrkfc9x/planet-userdocumentation-tanager",
+      "type": "text/html",
+      "title": "Tanager product specifications (Planet)"
+    },
+    {
+      "rel": "alternate",
+      "href": "https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/planet-tanager-core-imagery/agriculture/collection.json",
+      "type": "text/html",
+      "title": "Open in the data browser"
+    },
+    {
+      "rel": "vcs",
+      "href": "https://github.com/portolan-mirrors/planet-tanager-core-imagery",
+      "type": "text/html",
+      "title": "Source repository"
+    },
+    {
+      "rel": "issues",
+      "href": "https://github.com/portolan-mirrors/planet-tanager-core-imagery/issues",
+      "type": "text/html",
+      "title": "Report a problem"
+    },
+    {
+      "rel": "about",
+      "href": "https://source.coop/portolan-mirrors/planet-tanager-core-imagery",
+      "type": "text/html",
+      "title": "Hosting page on Source Cooperative"
+    },
+    {
+      "rel": "pmtiles",
+      "href": "./footprints.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "title": "Scene footprints and centres (vector tiles)",
+      "pmtiles:layers": [
+        "footprints",
+        "centres"
+      ]
+    },
+    {
+      "rel": "item",
+      "href": "./20250114_062056_92_4001/20250114_062056_92_4001.json",
+      "type": "application/geo+json",
+      "title": "Ghazi, Rojhan Tehsil, Rajanpur District, Dera Ghazi Khan Division, Punjab, Pakistan"
+    },
+    {
+      "rel": "item",
+      "href": "./20250223_165538_00_4001/20250223_165538_00_4001.json",
+      "type": "application/geo+json",
+      "title": "Jucuapa, Usulután, El Salvador"
+    },
+    {
+      "rel": "item",
+      "href": "./20250223_165542_16_4001/20250223_165542_16_4001.json",
+      "type": "application/geo+json",
+      "title": "Colonia Usuluteca, Usulután, 3401, El Salvador"
+    },
+    {
+      "rel": "item",
+      "href": "./20250224_145149_32_4001/20250224_145149_32_4001.json",
+      "type": "application/geo+json",
+      "title": "El Algarrobal, Municipio de Profesor Salvador Mazza, General San Martín, Salta, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250301_143913_32_4001/20250301_143913_32_4001.json",
+      "type": "application/geo+json",
+      "title": "Mariscal Estigarribia, Boquerón, Región Occidental, 160201, Paraguay"
+    },
+    {
+      "rel": "item",
+      "href": "./20250311_061550_53_4001/20250311_061550_53_4001.json",
+      "type": "application/geo+json",
+      "title": "Vagra Taluka, Bharuch, Gujarat, India"
+    },
+    {
+      "rel": "item",
+      "href": "./20250321_054913_40_4001/20250321_054913_40_4001.json",
+      "type": "application/geo+json",
+      "title": "Ghatampur, Kanpur Nagar, Uttar Pradesh, India"
+    },
+    {
+      "rel": "item",
+      "href": "./20250331_113403_16_4001/20250331_113403_16_4001.json",
+      "type": "application/geo+json",
+      "title": "La Puebla de los Infantes, Sevilla, Andalusia, Spain"
+    },
+    {
+      "rel": "item",
+      "href": "./20250407_035509_25_4001/20250407_035509_25_4001.json",
+      "type": "application/geo+json",
+      "title": "Xã Bình Hưng, Ho Chi Minh City, Vietnam"
+    },
+    {
+      "rel": "item",
+      "href": "./20250407_035527_47_4001/20250407_035527_47_4001.json",
+      "type": "application/geo+json",
+      "title": "Tân Lân, Xã Tân Lân, Tây Ninh Province, Vietnam"
+    },
+    {
+      "rel": "item",
+      "href": "./20250412_111800_00_4001/20250412_111800_00_4001.json",
+      "type": "application/geo+json",
+      "title": "East, Groningen, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250412_111804_16_4001/20250412_111804_16_4001.json",
+      "type": "application/geo+json",
+      "title": "Donderen, Tynaarlo, Drenthe, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250412_111808_32_4001/20250412_111808_32_4001.json",
+      "type": "application/geo+json",
+      "title": "Smilde, Midden-Drenthe, Drenthe, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250426_111955_00_4001/20250426_111955_00_4001.json",
+      "type": "application/geo+json",
+      "title": "Almere Buiten, Almere, Flevoland, Netherlands, 1335 GR, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250426_111959_16_4001/20250426_111959_16_4001.json",
+      "type": "application/geo+json",
+      "title": "Eemnes, Utrecht, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250426_112003_32_4001/20250426_112003_32_4001.json",
+      "type": "application/geo+json",
+      "title": "De Bilt, Utrecht, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250430_101724_87_4001/20250430_101724_87_4001.json",
+      "type": "application/geo+json",
+      "title": "Massafra, Taranto, Apulia, 74016, Italy"
+    },
+    {
+      "rel": "item",
+      "href": "./20250501_143138_87_4001/20250501_143138_87_4001.json",
+      "type": "application/geo+json",
+      "title": "Campo Verde, Região Geográfica Imediata de Cuiabá, Região Metropolitana do Vale do Rio Cuiabá, Região Geográfica Intermediária de Cuiabá, Mato Grosso, Central-West Region, 78840-000, Brazil"
+    },
+    {
+      "rel": "item",
+      "href": "./20250503_112042_00_4001/20250503_112042_00_4001.json",
+      "type": "application/geo+json",
+      "title": "Almere Buiten, Almere, Flevoland, Netherlands, 1335 GR, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250503_112046_16_4001/20250503_112046_16_4001.json",
+      "type": "application/geo+json",
+      "title": "Eemnes, Utrecht, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250503_112050_32_4001/20250503_112050_32_4001.json",
+      "type": "application/geo+json",
+      "title": "De Bilt, Utrecht, Netherlands"
+    },
+    {
+      "rel": "item",
+      "href": "./20250504_030711_32_4001/20250504_030711_32_4001.json",
+      "type": "application/geo+json",
+      "title": "Sepaso Barat, Kutai Timur, East Kalimantan, Kalimantan, Indonesia"
+    },
+    {
+      "rel": "item",
+      "href": "./20250504_092952_87_4001/20250504_092952_87_4001.json",
+      "type": "application/geo+json",
+      "title": "Hex Park, Breede Valley Ward 10, Worcester, Breede Valley Local Municipality, Cape Winelands District Municipality, Western Cape, 6849, South Africa"
+    },
+    {
+      "rel": "item",
+      "href": "./20250506_044922_74_4001/20250506_044922_74_4001.json",
+      "type": "application/geo+json",
+      "title": "Yae Lel Thit, Kamma Township, Thayet District, Magway, Myanmar"
+    },
+    {
+      "rel": "item",
+      "href": "./20250510_005001_00_4001/20250510_005001_00_4001.json",
+      "type": "application/geo+json",
+      "title": "Pilliga, Narrabri Shire Council, New South Wales, 2388, Australia"
+    },
+    {
+      "rel": "item",
+      "href": "./20250510_112042_16_4001/20250510_112042_16_4001.json",
+      "type": "application/geo+json",
+      "title": "Ringkøbing-Skjern Municipality, Central Denmark Region, Denmark"
+    },
+    {
+      "rel": "item",
+      "href": "./20250514_115302_15_4001/20250514_115302_15_4001.json",
+      "type": "application/geo+json",
+      "title": "Cantillana, Sevilla, Andalusia, Spain"
+    },
+    {
+      "rel": "item",
+      "href": "./20250516_121248_87_4001/20250516_121248_87_4001.json",
+      "type": "application/geo+json",
+      "title": "Kahi, Communauté rurale de Kahi, Arrondissement de Gniby, Département de Kaffrine, Kaffrine Region, Senegal"
+    },
+    {
+      "rel": "item",
+      "href": "./20250516_181930_35_4001/20250516_181930_35_4001.json",
+      "type": "application/geo+json",
+      "title": "Weld County, Colorado, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250521_194038_10_4001/20250521_194038_10_4001.json",
+      "type": "application/geo+json",
+      "title": "Solano County, California, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250606_085958_90_4001/20250606_085958_90_4001.json",
+      "type": "application/geo+json",
+      "title": "Раздольненское сельское поселение, Kushchovsky District, Krasnodar Krai, 352019, Russia"
+    },
+    {
+      "rel": "item",
+      "href": "./20250606_103541_58_4001/20250606_103541_58_4001.json",
+      "type": "application/geo+json",
+      "title": "Pianoneve, Buseto Palizzolo, Trapani, Sicily, 91012, Italy"
+    },
+    {
+      "rel": "item",
+      "href": "./20250608_091605_90_4001/20250608_091605_90_4001.json",
+      "type": "application/geo+json",
+      "title": "Çumra, Konya, Central Anatolia Region, 42500, Turkey"
+    },
+    {
+      "rel": "item",
+      "href": "./20250729_185845_51_4001/20250729_185845_51_4001.json",
+      "type": "application/geo+json",
+      "title": "Heroica Caborca, Caborca, Sonora, 83600, Mexico"
+    },
+    {
+      "rel": "item",
+      "href": "./20250729_185850_46_4001/20250729_185850_46_4001.json",
+      "type": "application/geo+json",
+      "title": "Caborca, Sonora, Mexico"
+    },
+    {
+      "rel": "item",
+      "href": "./20250806_164245_93_4001/20250806_164245_93_4001.json",
+      "type": "application/geo+json",
+      "title": "Rideau-Jock, Ottawa, Eastern Ontario, Ontario, Canada"
+    },
+    {
+      "rel": "item",
+      "href": "./20250812_110905_82_4001/20250812_110905_82_4001.json",
+      "type": "application/geo+json",
+      "title": "Kleingartach, Eppingen, Verwaltungsgemeinschaft Eppingen, Landkreis Heilbronn, Baden-Württemberg, Germany"
+    },
+    {
+      "rel": "item",
+      "href": "./20250827_091448_68_4001/20250827_091448_68_4001.json",
+      "type": "application/geo+json",
+      "title": "Kafue District, Lusaka Province, Zambia"
+    },
+    {
+      "rel": "item",
+      "href": "./20250827_091457_00_4001/20250827_091457_00_4001.json",
+      "type": "application/geo+json",
+      "title": "Lubombo, Mazabuka District, Southern Province, Zambia"
+    },
+    {
+      "rel": "item",
+      "href": "./20250914_171551_87_4001/20250914_171551_87_4001.json",
+      "type": "application/geo+json",
+      "title": "South Rockwood, Monroe County, Michigan, United States"
+    },
+    {
+      "rel": "item",
+      "href": "./20250916_144254_01_4001/20250916_144254_01_4001.json",
+      "type": "application/geo+json",
+      "title": "Virrey Del Pino, Partido de La Matanza, Buenos Aires, Argentina"
+    },
+    {
+      "rel": "item",
+      "href": "./20250918_112737_91_4001/20250918_112737_91_4001.json",
+      "type": "application/geo+json",
+      "title": "Rezonville, Rezonville-Vionville, Metz, Moselle, Grand Est, Metropolitan France, 57130, France"
+    },
+    {
+      "rel": "item",
+      "href": "./20250929_085917_91_4001/20250929_085917_91_4001.json",
+      "type": "application/geo+json",
+      "title": "Horo Guduru, Oromia Region, Ethiopia"
+    },
+    {
+      "rel": "item",
+      "href": "./20250929_085922_06_4001/20250929_085922_06_4001.json",
+      "type": "application/geo+json",
+      "title": "Horo Guduru, Oromia Region, Ethiopia"
+    }
+  ]
+}
