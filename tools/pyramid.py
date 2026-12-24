@@ -103,7 +103,8 @@ def add_pyramid(path):
     full = xr.open_zarr(str(path), consolidated=False, mask_and_scale=False)
 
     def plain(da):  # a coordinate copied without its encoding attributes
-        return (da.dims, da.values, {k: v for k, v in da.attrs.items() if k != "_FillValue"})
+        return (da.dims, da.values, {k: v for k, v in da.attrs.items()
+                                     if k != "_FillValue" and not k.startswith("spatial:")})
 
     band_coords = {k: plain(full[k]) for k in ("wavelength", "fwhm", "good_wavelengths") if k in full.coords}
     t0 = attrs.get("spatial:transform")
