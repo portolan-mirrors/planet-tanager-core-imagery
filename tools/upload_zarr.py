@@ -192,18 +192,36 @@ def publish_manifests(cfg, bucket, prefix):
         flat = [r["rel"] for r in rows if not r.get("levels")]
         if flat:
             raise SystemExit(f"{len(flat)} manifest rows have no overview levels, e.g. {flat[0]}")
-    # Both inputs are read and checked before either manifest is written; the checksums go
-    # first, so a store is never listed without the checksum of the file it came from.
+    sums_key = f"{prefix}/data/upstream_checksums.jsonl".lstrip("/")
+    man_key = f"{prefix}/data/zarr_manifest.jsonl".lstrip("/")
     sums_local = read_jsonl((ROOT / "work" / "upstream_checksums.jsonl").read_text())
     if not sums_local:
         raise SystemExit("work/upstream_checksums.jsonl is empty: not publishing")
-    have = {r["href"] for r in sums_local} | {r["href"] for r in read_target(c, bucket, f"{prefix}/data/upstream_checksums.jsonl".lstrip("/"))[0]}
-    unsummed = sorted({r["href"] for r in mine} - have)
-    if unsummed:
-        raise SystemExit(f"{len(unsummed)} stores have no checksum of their source, e.g. {unsummed[0]}")
-    put_merged(c, bucket, f"{prefix}/data/upstream_checksums.jsonl".lstrip("/"), sums_local, "href")
+
+    def consistent(rows, sums_rows):
+        # The current store of every file must come from the version its checksum is of.
+        sm = latest(sums_rows, "href")
+        bad = sorted(h for h, r in latest(rows, "href").items()
+                     if h not in sm or sm[h].get("etag") != r.get("source_etag"))
+        if bad:
+            raise SystemExit(f"{len(bad)} stores have no checksum of the version they came from, e.g. {bad[0]}")
+
+    # Everything is read and checked before either manifest is written: the merged manifest
+    # (its new stores verified at the destination) against the merged checksums. Then the
+    # checksums go first, so a store is never listed without the checksum of its source.
+    theirs_sums, _ = read_target(c, bucket, sums_key)
+    theirs_man, _ = read_target(c, bucket, man_key)
+    all_sums = merged(sums_local, theirs_sums, "href")
+    rows = merged(mine, theirs_man, "rel")
+    stores_there(rows, {r["rel"] for r in theirs_man})
+    consistent(rows, all_sums)
+    published_sums = put_merged(c, bucket, sums_key, sums_local, "href")
     print("published data/upstream_checksums.jsonl", flush=True)
-    put_merged(c, bucket, f"{prefix}/data/zarr_manifest.jsonl".lstrip("/"), mine, "rel", stores_there)
+
+    def check(rows, listed):
+        stores_there(rows, listed)
+        consistent(rows, published_sums)
+    put_merged(c, bucket, man_key, mine, "rel", check)
     print("published data/zarr_manifest.jsonl", flush=True)
 
 

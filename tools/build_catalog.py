@@ -148,8 +148,10 @@ def load_manifest(url=None, sums=None):
         etag = (sums or {}).get(href, {}).get("etag")
         if etag and row.get("source_etag") != etag:
             match = latest([r for r in rows if r["href"] == href and r.get("source_etag") == etag], "href")
-            if href in match:
-                cur[href] = match[href]
+            if href not in match:
+                raise SystemExit(f"{href}: its checksum is of version {etag}, but no store was converted from "
+                                 "that version: let the sync convert it before building")
+            cur[href] = match[href]
     return cur
 
 
