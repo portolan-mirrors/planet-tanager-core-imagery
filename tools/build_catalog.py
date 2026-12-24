@@ -146,7 +146,7 @@ def load_manifest(url=None):
 def levels_text(m):
     """The overview pyramid tools/pyramid.py wrote, as one sentence for the asset description."""
     if not m.get("levels"):
-        raise SystemExit(f"{m['rel']} has no overview pyramid in the manifest: convert it again (tools/convert_all.py)")
+        raise SystemExit(f"{m['rel']} has no overview pyramid in the manifest: this checkout's manifest is stale (tools/sync.py fetch)")
     shapes = ", ".join(f"`{lv['level']}` {lv['shape'][1]}x{lv['shape'][2]}" for lv in m["levels"])
     return (f"Overview pyramid (zarr-conventions multiscales layout in the root attributes): groups {shapes} "
             f"hold `{m['cube']}` averaged over 2x2, 4x4 and 8x8 pixels with the fill value skipped, in "

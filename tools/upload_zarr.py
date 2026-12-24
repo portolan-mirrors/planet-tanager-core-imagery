@@ -18,12 +18,10 @@ import pathlib
 import shutil
 import sys
 import threading
-import urllib.error
-import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from publish import aws_session, load_config, s3_client, split_s3_uri  # noqa: E402
-from upstream import latest, read_jsonl  # noqa: E402
+from upstream import latest, read_jsonl, stamp  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRATCH = pathlib.Path(os.environ.get("TANAGER_SCRATCH", "/scratch/tanager"))
@@ -128,22 +126,23 @@ def main():
     return 1 if fails else 0
 
 
-def fetch_public(cfg, name):
-    """Rows of a published manifest; none if it does not exist yet. Any other error stops the
-    publish, so an unreadable bucket copy is never replaced by a partial local one."""
-    try:
-        with urllib.request.urlopen(f"{cfg['public_base']}/data/{name}", timeout=120) as r:
-            return read_jsonl(r.read().decode())
-    except urllib.error.HTTPError as e:
-        if e.code != 404:
-            raise
-        return []
-
-
 def merged(local_rows, bucket_rows, key):
-    """One row per key: the latest by time stamp (tools/upstream.py), the bucket's on a tie,
-    so a stale checkout never replaces a newer record. Input order is kept."""
-    return list(latest(list(local_rows) + list(bucket_rows), key).values())
+    """One row per key. The bucket's row stands unless this checkout has a strictly newer
+    version of it (a later `converted` or `checked` time: a new conversion or checksum). A
+    local revision of a row the bucket has never replaces it, so a stale checkout can only
+    add records, never change published ones."""
+    out = latest(bucket_rows, key)
+    for k, r in latest(local_rows, key).items():
+        if k not in out or stamp(r)[0] > stamp(out[k])[0]:
+            out[k] = r
+    return list(out.values())
+
+
+def read_target(client, bucket, prefix, name):
+    """Rows of a manifest at the write destination itself (not public_base, which may serve
+    another destination); none if it does not exist yet."""
+    body = remote_root(client, bucket, f"{prefix}/data/{name}".lstrip("/"))
+    return read_jsonl(body.decode()) if body is not None else []
 
 
 def publish_manifests(cfg, bucket, prefix):
@@ -151,21 +150,19 @@ def publish_manifests(cfg, bucket, prefix):
     store that is not in the bucket) and data/upstream_checksums.jsonl, each merged with the
     bucket's copy. CI and tools/sync.py read both to rebuild the items."""
     done = set(DONE.read_text().split()) if DONE.exists() else set()
+    c = s3_client(aws_session(cfg), cfg)
     mine = [r for r in read_jsonl(MANIFEST.read_text()) if r["rel"] in done]
-    rows = merged(mine, fetch_public(cfg, "zarr_manifest.jsonl"), "rel")
+    rows = merged(mine, read_target(c, bucket, prefix, "zarr_manifest.jsonl"), "rel")
     sums = merged(read_jsonl((ROOT / "work" / "upstream_checksums.jsonl").read_text()),
-                  fetch_public(cfg, "upstream_checksums.jsonl"), "href")
+                  read_target(c, bucket, prefix, "upstream_checksums.jsonl"), "href")
     if not rows or not sums:
         raise SystemExit("an empty manifest: not publishing it")
-    # Every store has an overview pyramid since 2026-12-24 and every conversion builds one: a
-    # row without levels is from before, in a stale checkout, and must not replace one.
+    # Every conversion builds an overview pyramid: a new row without levels is a bug.
     flat = [r["rel"] for r in rows if not r.get("levels")]
     if flat:
-        raise SystemExit(f"{len(flat)} manifest rows have no overview levels, e.g. {flat[0]}: "
-                         "this checkout's manifest is stale; run tools/sync.py fetch")
+        raise SystemExit(f"{len(flat)} manifest rows have no overview levels, e.g. {flat[0]}")
     body = {"zarr_manifest.jsonl": "".join(json.dumps(r) + "\n" for r in rows),
             "upstream_checksums.jsonl": "".join(json.dumps(r) + "\n" for r in sums)}
-    c = s3_client(aws_session(cfg), cfg)
     for name, text in body.items():
         c.put_object(Bucket=bucket, Key=f"{prefix}/data/{name}".lstrip("/"), Body=text.encode(),
                      ContentType="application/x-ndjson")

@@ -121,7 +121,9 @@ def test_latest_and_merge():
     newer_local = [{"rel": "s", "bytes": 7, "converted": "2026-01-02T00:00:00Z", "revised": "2026-01-03T00:00:00Z"}]
     tie_local = [{"rel": "s", "bytes": 8, "converted": "2026-01-02T00:00:00Z"}]
     check(upload_zarr.merged(stale_local, bucket, "rel")[0]["bytes"] == 1, "merge: a stale checkout loses")
-    check(upload_zarr.merged(newer_local, bucket, "rel")[0]["bytes"] == 7, "merge: a newer revision wins")
+    check(upload_zarr.merged(newer_local, bucket, "rel")[0]["bytes"] == 1, "merge: a local revision never replaces a published row")
+    newer_version = [{"rel": "s", "bytes": 5, "converted": "2026-01-03T00:00:00Z"}]
+    check(upload_zarr.merged(newer_version, bucket, "rel")[0]["bytes"] == 5, "merge: a newer version wins")
     check(upload_zarr.merged(tie_local, bucket, "rel")[0]["bytes"] == 1, "merge: the bucket wins a tie")
     both = upload_zarr.merged([{"rel": "x"}], [{"rel": "y"}], "rel")
     check({r["rel"] for r in both} == {"x", "y"}, "merge: rows of either side are kept")
