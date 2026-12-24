@@ -97,13 +97,13 @@ def footprints(d, items):
              "-L", f"footprints:{poly}", "-L", f"centres:{pts}"])
 
 
-def style(name, title, color_expr):
+def style(name, title, color_expr, attribution):
     return {
         "version": 8,
         "name": title,
         "sources": {"footprints": {"type": "vector", "url": "pmtiles://../footprints.pmtiles",
                                    "minzoom": 0, "maxzoom": 12,
-                                   "attribution": "Tanager STAC Data © Planet Labs PBC"}},
+                                   "attribution": attribution}},
         "layers": [
             {"id": "footprints-fill", "type": "fill", "source": "footprints", "source-layer": "footprints",
              "minzoom": 5, "paint": {"fill-color": color_expr, "fill-opacity": 0.55}},
@@ -162,7 +162,7 @@ def build(cid, idx):
             styles[prop.split("_")[1] if prop == "collection_mode" else "quality"] = (title, e)
     assets = {k: v for k, v in col["assets"].items() if not k.startswith("style-")}
     for n, (key, (title, e)) in enumerate(styles.items()):
-        (sdir / f"{key}.json").write_text(json.dumps(style(key, title, e), indent=2) + "\n")
+        (sdir / f"{key}.json").write_text(json.dumps(style(key, title, e, col["attribution"]), indent=2) + "\n")
         assets[f"style-{key}"] = {"href": f"./styles/{key}.json", "type": "application/vnd.mapbox.style+json",
                                   "roles": ["style", "default"] if n == 0 else ["style"], "title": title,
                                   "description": STYLE_TEXT[key]}

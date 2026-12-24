@@ -136,7 +136,7 @@ Planet releases a sample of Tanager scenes as open data in its [Tanager Core Ima
 
 ## What this mirror adds
 
-Planet publishes the spectral cubes as HDF-EOS5 files, which a reader has to download whole. This mirror converts every one of them to a [Zarr v3](https://zarr.dev/) store that clients read in parts over HTTPS: {len(allz)} stores, {gb(sum(allz.values()))} in total. Each scene has up to four, one per HDF5 file Planet published (a scene without surface reflectance has only the two radiance stores):
+Planet publishes the spectral cubes as HDF-EOS5 files, which a reader can open in parts only through an HDF5 library over range requests, and which map clients do not read. This mirror converts every one of them to a [Zarr v3](https://zarr.dev/) store that clients read in parts over HTTPS: {len(allz)} stores, {gb(sum(allz.values()))} in total. Each scene has up to four, one per HDF5 file Planet published (a scene without surface reflectance has only the two radiance stores):
 
 | Asset key | Product | Grid |
 |---|---|---|
@@ -147,7 +147,7 @@ Planet publishes the spectral cubes as HDF-EOS5 files, which a reader has to dow
 
 Values are copied unchanged. The band centre `wavelength` (nm) is the dimension coordinate of each cube, with the band `fwhm` (nm) beside it, so `ds.sel(wavelength=2200, method="nearest")` picks a band. The masks, view and sun angles, path length and (for reflectance) aerosol optical depth and water vapour from the HDF5 file are in the same store. The [agent guide](AGENTS.md) documents the layout, chunking and georeferencing.
 
-The visual RGB, usable data mask and geolocation COGs, the methane quicklooks, the original HDF5 files and the thumbnails stay at Planet's Google Cloud bucket. Every item links them in place, with the HDF5 files under the `source` role.
+The visual RGB, usable data mask and geolocation COGs, the original HDF5 files, the thumbnails and, for most scenes Planet filed under methane, the methane quicklooks stay at Planet's Google Cloud bucket. The items link them in place, with the HDF5 files under the `source` role.
 
 ## Quickstart
 
@@ -164,6 +164,20 @@ print(spectrum.sel(wavelength=[450, 550, 860, 1650, 2200], method="nearest").val
 ```
 
 The point is in UTM zone 37N (EPSG:32637), in the scene near Deir ez-Zor, Syria, in [GHGs and Other Gases](ghg-plumes/README.md). The query prints `[0.135 0.241 0.371 0.419 0.368]`.
+
+Every store also has an overview pyramid of its main cube, in groups `overview_2x`, `overview_4x` and `overview_8x` (averages over 2x2, 4x4 and 8x8 pixels, fill value skipped, `wavelength` and `fwhm` on every level), declared in the root `multiscales` attribute. A band map from the 4x level:
+
+```python
+import xarray as xr
+
+url = ("{PUB}/data/"
+       "20241004_081921_28_4001/20241004_081921_28_4001_ortho_sr.zarr")
+lv = xr.open_zarr(url, group="overview_4x")
+nir = lv.surface_reflectance.sel(wavelength=860, method="nearest").compute()
+print(nir.shape, lv.attrs["spatial:transform"][0])
+```
+
+It prints `(260, 236) 120.0`: at 4x a pixel is 120 m. The [agent guide](AGENTS.md#overviews) describes the levels.
 
 ## Collections
 
@@ -187,7 +201,7 @@ This catalog is a mirror, not Planet's publication. It is rebuilt from Planet's 
 - {sum(1 for _, items, _p in cols.values() for i in items if i['properties']['quality_category'] == 'test')} of the {n_items} items have `quality_category` `test`. Planet's [TanagerScene page](https://docs.planet.com/data/imagery/tanager/item-types/tanagerscene/) says an image is "test" quality when it fails one of "sun altitude greater than or equal to 10 degrees, off nadir view angle less than 20 degrees, and saturated pixels fewer than 20%".
 - Planet's methane quicklook (`ortho_ql_ch4`) is, in its own asset description, "not quantitative".
 - The basic stores are not on a map grid. Their pixel positions come from the latitude and longitude arrays, so a reader cannot select a pixel by coordinate with `sel` alone. The [agent guide](AGENTS.md) shows how.
-- The Zarr stores follow most of Portolan's draft [Zarr profile](https://github.com/portolan-sdi/portolan-spec/blob/main/specs/incubating/zarr.md), but not all of it. They have no overview pyramid, and their inner chunks are 64 pixels on a side, below the profile's suggested 256, to keep a pixel spectrum to a 3 MB read. The profile is incubating and is not part of Portolan conformance yet.
+- The Zarr stores follow most of Portolan's draft [Zarr profile](https://github.com/portolan-sdi/portolan-spec/blob/main/specs/incubating/zarr.md), but not all of it. Their full-resolution inner chunks are 64 pixels on a side, below the profile's suggested 256, to keep a pixel spectrum to a 3 MB read; the overview levels use 256. The profile counts the coarsest level's chunks over the spatial extent; with one band per chunk, each 8x level is one or two chunks per band. The profile is incubating and is not part of Portolan conformance yet.
 - Planet's scene footprints are its own. This mirror did not recompute them from the valid pixels.
 
 ## Contact

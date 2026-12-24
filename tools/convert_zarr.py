@@ -14,6 +14,8 @@ Layout of the output store (one group, xarray-readable):
     zarr-conventions spatial + proj attributes with an affine spatial:transform.
   * basic stores carry the 2D latitude/longitude geolocation arrays as coordinates and declare
     spatial:transform_type "lookup" with proj:code EPSG:4326.
+  * an overview pyramid: tools/pyramid.py adds overview_2x, overview_4x and overview_8x groups
+    of the spectral cube and the multiscales layout before the store is moved into place.
 Values are copied unchanged as float32; the HDF5 fill value -9999 becomes the Zarr fill value and
 the CF _FillValue, so xarray reads it as NaN.
 """
@@ -237,6 +239,10 @@ def main(argv=None):
     cube = next(n for n in CUBES if n in ds)
     nb, ny, nx = ds[cube].shape
     np.testing.assert_array_equal(back[cube][:, ny // 2, nx // 2].values, ds[cube].values[:, ny // 2, nx // 2])
+    # Overview pyramid (overview_2x/4x/8x groups and the multiscales layout); see pyramid.py.
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    from pyramid import add_pyramid
+    meta["levels"] = add_pyramid(tmp)
     shutil.rmtree(a.dst, ignore_errors=True)
     shutil.move(tmp, a.dst)
     files = [p for p in pathlib.Path(a.dst).rglob("*") if p.is_file()]

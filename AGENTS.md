@@ -55,7 +55,7 @@ python3 tests/run_all.py
 .venv/bin/python tools/sync.py init --confirm  # publish the baseline only now, after the catalog
 ```
 
-`tools/patch_store_attrs.py` rewrote two metadata attributes in the stores converted before the converter was fixed. A fresh conversion does not need it.
+`tools/patch_store_attrs.py` rewrote two metadata attributes, and `tools/add_pyramids.py` added the overview pyramid in place, in the stores converted before the converter did both. A fresh conversion needs neither: `tools/convert_zarr.py` calls `tools/pyramid.py` on every new store.
 
 Run the conversion under a memory limit: one surface reflectance file needs about 7 GB.
 

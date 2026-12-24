@@ -1,0 +1,154 @@
+"""Add the overview pyramid to every store already converted and published, in place.
+
+Stores converted before tools/convert_zarr.py called tools/pyramid.py have no pyramid. For each
+store in work/zarr_manifest.jsonl that is not yet in work/pyramid_done.jsonl, this:
+  1. applies the two metadata fixes of tools/patch_store_attrs.py to the local copy under
+     $TANAGER_SCRATCH/zarr/ (the published copy already has them),
+  2. runs tools/pyramid.py on the local copy (overview_2x/4x/8x groups, multiscales layout,
+     consolidated metadata), in a process pool,
+  3. uploads every object under the new level groups, then every changed zarr.json of the
+     full-resolution arrays, then the root zarr.json last, so a reader never sees a layout
+     that points at missing levels,
+  4. lists the store in the bucket and checks its object count and bytes against the local
+     copy, then records {rel, objects, bytes, levels} in work/pyramid_done.jsonl.
+No chunk of the full-resolution arrays is rewritten or uploaded. When every store is done,
+--finish writes the new counts, sizes and levels into work/zarr_manifest.jsonl; publish it with
+tools/upload_zarr.py --confirm --manifests and rebuild the catalog, so file:size stays right.
+
+Credentials: as tools/upload_zarr.py. Dry run unless --confirm.
+
+Usage: add_pyramids.py [--confirm] [--workers 6] [--limit N] [--finish]
+"""
+import argparse
+import concurrent.futures as cf
+import json
+import os
+import pathlib
+import sys
+import threading
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from publish import aws_session, load_config, s3_client, split_s3_uri  # noqa: E402
+
+SCRATCH = pathlib.Path(os.environ.get("TANAGER_SCRATCH", "/scratch/tanager"))
+MANIFEST = ROOT / "work" / "zarr_manifest.jsonl"
+DONE = ROOT / "work" / "pyramid_done.jsonl"
+LOCK = threading.Lock()
+
+
+def prepare(rel, item):
+    """Runs in a worker process: local metadata fixes, then the pyramid."""
+    import zarr
+    from convert_zarr import ATTRIBUTION
+    from patch_store_attrs import GOOD_LONG_NAME
+    from pyramid import add_pyramid, store_size
+    path = SCRATCH / "zarr" / rel
+    root = zarr.open_group(str(path), mode="r+")
+    if "multiscales" not in root.attrs:
+        root.attrs["attribution"] = ATTRIBUTION.format(year=item[:4])
+        if "good_wavelengths" in root:
+            root["good_wavelengths"].attrs["long_name"] = GOOD_LONG_NAME
+    levels = add_pyramid(path)
+    if levels is None:  # already pyramided locally: read the levels back
+        levels = [{"level": e["asset"].split("/")[0], "shape": None}
+                  for e in zarr.open_group(str(path)).attrs["multiscales"]["layout"][1:]]
+        for lv in levels:
+            arr = next(a for _n, a in zarr.open_group(str(path))[lv["level"]].arrays() if a.ndim == 3)
+            lv["shape"] = list(arr.shape)
+    n, b = store_size(path)
+    return rel, levels, n, b
+
+
+def upload(client, bucket, prefix, rel, workers=8):
+    store = SCRATCH / "zarr" / rel
+    key0 = f"{prefix}/{rel}".lstrip("/")
+    files = [f for f in store.rglob("*") if f.is_file()]
+    levels = [f for f in files if f.relative_to(store).parts[0].startswith("overview_")]
+    arrays = [f for f in files if f.name == "zarr.json" and f not in levels and f.parent != store]
+    root = [store / "zarr.json"]
+
+    def put(f):
+        ct = "application/json" if f.name.endswith(".json") else "application/octet-stream"
+        client.upload_file(str(f), bucket, f"{key0}/{f.relative_to(store).as_posix()}", ExtraArgs={"ContentType": ct})
+
+    with cf.ThreadPoolExecutor(workers) as ex:
+        for batch in (levels, arrays, root):
+            list(ex.map(put, batch))
+    n = b = 0
+    for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=key0 + "/"):
+        for o in page.get("Contents", []):
+            n += 1
+            b += o["Size"]
+    return n, b
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--confirm", action="store_true")
+    p.add_argument("--workers", type=int, default=6)
+    p.add_argument("--limit", type=int)
+    p.add_argument("--finish", action="store_true")
+    a = p.parse_args()
+    rows = {r["rel"]: r for r in map(json.loads, MANIFEST.read_text().splitlines())}
+    done = {r["rel"]: r for r in map(json.loads, DONE.read_text().splitlines())} if DONE.exists() else {}
+    if a.finish:
+        missing = sorted(set(rows) - set(done))
+        if missing:
+            raise SystemExit(f"{len(missing)} stores have no pyramid yet, e.g. {missing[0]}")
+        for rel, d in done.items():
+            rows[rel].update(objects=d["objects"], bytes=d["bytes"], levels=d["levels"])
+        MANIFEST.write_text("".join(json.dumps(r) + "\n" for r in rows.values()))
+        print(f"manifest updated for {len(done)} stores")
+        return 0
+    todo = [r for rel, r in sorted(rows.items()) if rel not in done]
+    missing_local = [r["rel"] for r in todo if not (SCRATCH / "zarr" / r["rel"]).exists()]
+    if missing_local:
+        raise SystemExit(f"{len(missing_local)} stores are not under {SCRATCH}/zarr, e.g. {missing_local[0]}")
+    todo = todo[: a.limit]
+    print(f"{len(rows)} stores, {len(done)} done, {len(todo)} to do", flush=True)
+    if not a.confirm:
+        return 0
+    cfg = load_config()
+    bucket, prefix = split_s3_uri(cfg["write_prefix"])
+    session = aws_session(cfg)
+    local = threading.local()
+
+    def client():
+        if not hasattr(local, "c"):
+            local.c = s3_client(session, cfg)
+        return local.c
+
+    def ship(res):
+        rel, levels, n, b = res
+        rn, rb = upload(client(), bucket, prefix, rel)
+        if (rn, rb) != (n, b):
+            raise RuntimeError(f"{rel}: bucket has {rn} objects, {rb} bytes; local {n}, {b}")
+        with LOCK, DONE.open("a") as fh:
+            fh.write(json.dumps({"rel": rel, "objects": n, "bytes": b, "levels": levels}) + "\n")
+        return rel, b
+
+    fails = 0
+    # Two uploads at a time with 8 threads each keeps the bucket at 16 parallel requests.
+    with cf.ProcessPoolExecutor(a.workers) as pool, cf.ThreadPoolExecutor(2) as up:
+        futs = [pool.submit(prepare, r["rel"], r["item"]) for r in todo]
+        ups = []
+        for i, f in enumerate(cf.as_completed(futs), 1):
+            try:
+                ups.append(up.submit(ship, f.result()))
+            except Exception as e:  # noqa: BLE001 - report, continue; rerun resumes
+                fails += 1
+                print(f"[{i}/{len(todo)}] FAIL pyramid: {e}", flush=True)
+        for i, u in enumerate(cf.as_completed(ups), 1):
+            try:
+                rel, b = u.result()
+                print(f"[{i}/{len(ups)}] {rel} {b / 1e6:.0f} MB", flush=True)
+            except Exception as e:  # noqa: BLE001
+                fails += 1
+                print(f"[{i}/{len(ups)}] FAIL upload: {e}", flush=True)
+    print(f"finished, {fails} failures", flush=True)
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

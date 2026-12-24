@@ -7,7 +7,7 @@ name: Sync with Planet
 # every item, because an edited item JSON need not change any collection's ETag.
 #
 # A due run converts the new HDF5 files on this runner, one at a time (about
-# 1.5 GB of disk and 7 GB of memory each, inside a public-repo runner's 14 GB
+# 2 GB of disk with its overview pyramid, and 7 GB of memory, each, inside a public-repo runner's 14 GB
 # and 16 GB), at most 12 files per run; a backlog continues on the next run.
 # Then it rebuilds the catalog, re-renders the changed collections, runs the
 # gates, publishes, and a second job commits the tracked metadata.

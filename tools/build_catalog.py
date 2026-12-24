@@ -97,6 +97,11 @@ def synced(pid):
     return CFG["synced"]
 
 
+def capture_years(items):
+    years = sorted({i["properties"]["datetime"][:4] for i in items})
+    return years[0] if len(years) == 1 else f"{years[0]}-{years[-1]}"
+
+
 def cat_id(pid):
     """This catalog's id for Planet collection `pid`."""
     return CFG["collections"][pid].get("id", pid)
@@ -127,6 +132,17 @@ def load_manifest(url=None):
         r = json.loads(line)
         out[r["href"]] = r
     return out
+
+
+def levels_text(m):
+    """The overview pyramid tools/pyramid.py wrote, as one sentence for the asset description."""
+    if not m.get("levels"):
+        raise SystemExit(f"{m['rel']} has no overview pyramid in the manifest: run tools/add_pyramids.py")
+    shapes = ", ".join(f"`{lv['level']}` {lv['shape'][1]}x{lv['shape'][2]}" for lv in m["levels"])
+    return (f"Overview pyramid (zarr-conventions multiscales layout in the root attributes): groups {shapes} "
+            f"hold `{m['cube']}` averaged over 2x2, 4x4 and 8x8 pixels with the fill value skipped, in "
+            "(1, 256, 256) chunks for band maps, with `wavelength` and `fwhm` on every level. Open one with "
+            "`xr.open_zarr(href, group=\"overview_4x\")`.")
 
 
 def zarr_asset(m):
@@ -174,7 +190,8 @@ def zarr_asset(m):
         "title": f"{title} Zarr v3 store (converted by this mirror)",
         "description": (f"Zarr v3 conversion of Planet's `{m['asset']}` HDF5. Cube `{m['cube']}` has dims "
                         f"({', '.join(v for v in m['variables'][m['cube']]['dims'])}), inner chunks (8, 64, 64) "
-                        "in shards of 8 bands by the full image. Values are unchanged; -9999 is the fill value."),
+                        "in shards of 8 bands by the full image. Values are unchanged; -9999 is the fill value. "
+                        + levels_text(m)),
         "roles": roles,
         "file:size": m["bytes"],
         "proj:code": m["crs"],
@@ -265,8 +282,9 @@ def build_collection(pid, src, items):
             if k not in item_assets:
                 item_assets[k] = {kk: a[kk] for kk in ("type", "roles", "title") if kk in a}
     desc = (f"{src['description']}. This collection mirrors Planet's [{cc['title']}]"
-            f"({CFG['upstream_browser']}{pid}/collection.json) collection: {len(items)} scenes, each with its "
-            "radiance and surface reflectance HDF5 cubes converted to Zarr v3 and its COGs linked in place. "
+            f"({CFG['upstream_browser']}{pid}/collection.json) collection: {len(items)} scenes, each with "
+            "the radiance and (where Planet published it) surface reflectance HDF5 cubes converted to Zarr v3, "
+            "and its COGs linked in place. "
             "The [README](README.md) describes the scenes and the [AGENTS.md](AGENTS.md) shows how to read them.\n\n"
             f"License: CC BY 4.0. Attribution required: \"{CFG['attribution']}\", where [YEAR] is the year of "
             "capture. The Zarr stores are adapted material: preface the attribution with \"Adapted from\".")
@@ -303,7 +321,8 @@ def build_collection(pid, src, items):
         "description": desc,
         "keywords": sorted(set(src.get("keywords", [])) | {"imaging spectroscopy", "zarr", "Planet", "Tanager-1"}),
         "license": "CC-BY-4.0",
-        "attribution": CFG["attribution"],
+        # Planet's text with [YEAR] filled in: the capture years of this collection's scenes.
+        "attribution": CFG["attribution"].replace("[YEAR]", capture_years(items)),
         "providers": [CFG["producer"], CFG["host"]],
         "extent": {"spatial": {"bbox": [union_bbox([i["bbox"] for i in items])]},
                    "temporal": {"interval": [[dts[0], dts[-1]]]}},
