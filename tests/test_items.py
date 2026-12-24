@@ -16,12 +16,20 @@ ZARR = "application/vnd.zarr; version=3"
 errors, items = [], 0
 root = json.loads((CAT / "catalog.json").read_text())
 children = [link for link in root["links"] if link["rel"] == "child"]
-listed = {p.parent.name for p in CAT.glob("*/collection.json")}
+# The configured collections are the expected set, whatever is on disk.
+cfg = (ROOT / "tools" / "catalog_config.yaml").read_text()
+try:
+    import yaml
+    listed = {c.get("id", p) for p, c in yaml.safe_load(cfg)["collections"].items()}
+except ImportError:
+    raise SystemExit("test_items.py needs PyYAML")
 linked = {link["href"].split("/")[1] for link in children}
 if not children:
     errors.append("the root catalog links no collections")
 for missing in sorted(listed - linked):
-    errors.append(f"{missing}/collection.json exists but the root catalog does not link it")
+    errors.append(f"{missing} is configured but the root catalog does not link it")
+for extra in sorted(linked - listed):
+    errors.append(f"the root catalog links {extra}, which tools/catalog_config.yaml does not list")
 for child in children:
     path = CAT / child["href"]
     col = json.loads(path.read_text())

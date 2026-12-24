@@ -16,8 +16,10 @@ Commands:
                    the checksums of the new upstream assets, and once every new file is converted
                    rebuilds the catalog, re-renders the changed collections' visuals, runs the
                    gates and publishes. Unchanged collections keep their files and `updated`.
-  init [--confirm] record the state of work/source as the synced baseline. Run it after a manual
-                   build and before tools/build_catalog.py, so collection `updated` times match.
+  init             write the state of work/source to work/sync_state.json as the new baseline.
+                   Run it before tools/build_catalog.py in a manual rebuild, so collection
+                   `updated` times match it.
+  init --confirm   publish that baseline, after the rebuilt catalog is published.
 
 A Planet collection this catalog does not list is reported, never added: a new theme needs a
 review and an entry in tools/catalog_config.yaml first.
@@ -106,7 +108,7 @@ def git_behind(state):
     for pid, cc in CFG["collections"].items():
         f = ROOT / "catalog" / cc.get("id", pid) / "collection.json"
         rec = state["collections"].get(pid, {})
-        if f.exists() and rec.get("synced") and json.loads(f.read_text()).get("updated") != rec["synced"]:
+        if not f.exists() or (rec.get("synced") and json.loads(f.read_text()).get("updated") != rec["synced"]):
             behind.append(cc.get("id", pid))
     return behind
 
@@ -160,7 +162,8 @@ def cmd_probe(_a):
         raise SystemExit(f"git is behind the bucket for {', '.join(behind)}: a run published and did not "
                          "commit. Apply that run's sync-patch artifact to main, then rerun.")
     seen = current_probe(probe_urls(state))
-    moved = [u for u, e in seen.items() if state["probe"].get(u) != e]
+    # A URL that does not answer HEAD counts as moved every time, so it never hides a change.
+    moved = [u for u, e in seen.items() if e is None or state["probe"].get(u) != e]
     for u in moved:
         print(f"ETag moved: {u}")
     output(changed="true" if moved else "false")
@@ -195,7 +198,7 @@ def fetch_work_files():
         extra = {json.loads(line)["rel"] for line in local.read_text().splitlines()} - rels
         if extra:
             raise SystemExit(f"{len(extra)} local stores are not in the bucket manifest: run "
-                             "tools/upload_zarr.py --confirm --manifests first")
+                             "tools/upload_zarr.py --confirm --manifests first (it merges with the bucket's)")
     local.write_text(remote)
     (WORK / "upstream_checksums.jsonl").write_bytes(http_get(f"{PUB}/data/upstream_checksums.jsonl"))
     (WORK / "zarr_uploaded.txt").write_text("".join(f"{r}\n" for r in sorted(rels)))
@@ -277,6 +280,13 @@ def cmd_run(a):
 
 
 def cmd_init(a):
+    if a.confirm and STATE.exists():
+        # Second half of a manual rebuild: publish the baseline written before the build.
+        state = json.loads(STATE.read_text())
+        if {p: r["items"] for p, r in state["collections"].items()} != {p: item_hashes().get(p, {}) for p in CFG["collections"]}:
+            raise SystemExit("work/source changed since `sync.py init`: rerun init and the build")
+        put_state(state)
+        return 0
     hashes = item_hashes()
     probe = current_probe([PLANET] + collection_urls())
     old = (remote_state() or {}).get("collections", {})
@@ -293,9 +303,8 @@ def cmd_init(a):
              "collections": {pid: {"synced": synced(pid), "items": hashes.get(pid, {})}
                              for pid in CFG["collections"]}}
     STATE.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
-    print(f"wrote {STATE.relative_to(ROOT)}: {sum(map(len, hashes.values()))} items")
-    if a.confirm:
-        put_state(state)
+    print(f"wrote {STATE.relative_to(ROOT)}: {sum(map(len, hashes.values()))} items. Build and publish, "
+          "then run `tools/sync.py init --confirm` to publish this baseline.")
     return 0
 
 

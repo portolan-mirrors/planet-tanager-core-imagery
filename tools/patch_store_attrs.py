@@ -8,6 +8,10 @@ manifest it reads the root zarr.json (and good_wavelengths/zarr.json where prese
 replaces the two values in the attributes and in the consolidated metadata, and puts the file
 back when it changed. Idempotent. Dry run unless --confirm.
 
+With --confirm it then lists every patched store in the bucket and rewrites its `bytes` in
+work/zarr_manifest.jsonl, since the JSON files changed length and file:size comes from there.
+Publish the manifest afterwards with tools/upload_zarr.py --confirm --manifests.
+
 Usage: patch_store_attrs.py [--confirm] [--workers 16]
 """
 import argparse
@@ -83,7 +87,34 @@ def main():
             n_stores += bool(n)
     verb = "patched" if a.confirm else "would patch"
     print(f"{verb} {n_files} files in {n_stores} of {len(rows)} stores")
+    if a.confirm:
+        resize(client, bucket, prefix, rows, a.workers)
     return 0
+
+
+def resize(client, bucket, prefix, rows, workers):
+    def listing(rel):
+        n = b = 0
+        for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=f"{prefix}/{rel}/".lstrip("/")):
+            for o in page.get("Contents", []):
+                n += 1
+                b += o["Size"]
+        return rel, n, b
+    with cf.ThreadPoolExecutor(workers) as ex:
+        sizes = {rel: (n, b) for rel, n, b in ex.map(listing, sorted(rows))}
+    changed = 0
+    lines = []
+    for line in (ROOT / "work" / "zarr_manifest.jsonl").read_text().splitlines():
+        r = json.loads(line)
+        n, b = sizes.get(r["rel"], (r["objects"], r["bytes"]))
+        if n != r["objects"]:
+            raise SystemExit(f"{r['rel']}: {n} objects in the bucket, {r['objects']} in the manifest")
+        if b != r["bytes"]:
+            r["bytes"] = b
+            changed += 1
+        lines.append(json.dumps(r))
+    (ROOT / "work" / "zarr_manifest.jsonl").write_text("\n".join(lines) + "\n")
+    print(f"updated bytes of {changed} manifest rows")
 
 
 if __name__ == "__main__":

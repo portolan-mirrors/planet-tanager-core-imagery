@@ -18,7 +18,7 @@ Planet adds Tanager scenes as it tasks the satellite, so [`.github/workflows/syn
 3. **Convert.** Each new HDF5 file is downloaded, converted to Zarr, uploaded and deleted, one at a time, on the GitHub runner. One file needs about 1.5 GB of disk and up to 7 GB of memory, which fits a public-repository runner. A run converts at most 12 files and records the rest as pending; the next run continues. The catalog changes only once every new file has its store.
 4. **Rebuild and publish.** The job records the size and sha256 of the new upstream assets, rebuilds the items and collections, rebuilds `items.parquet`, `footprints.pmtiles`, `overview.tif` and the thumbnail of each due theme (a thumbnail that fails the blank probe keeps the previous one), regenerates the READMEs, runs the gates, and publishes. Only the due themes get a new `updated` time. A second job commits the tracked metadata to `main`, and a failed scheduled run opens or updates one issue.
 
-The job signs in with the portolan-mirrors organisation's OIDC role, so the repository stores no credentials. Run it by hand from the Actions tab, with a list of themes, a force flag, or a dry run that prints what is due and why. Locally: `python tools/sync.py run` (dry run) and `python tools/sync.py run --confirm`.
+The job signs in with the portolan-mirrors organisation's OIDC role, so the repository stores no credentials. Run it by hand from the Actions tab, with a force flag, or as a dry run that prints what is due and why. Locally: `python tools/sync.py run` (dry run) and `python tools/sync.py run --confirm`.
 
 Removed scenes leave the catalog when Planet removes them, but their Zarr stores stay in the bucket.
 

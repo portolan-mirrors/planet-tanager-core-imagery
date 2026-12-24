@@ -39,6 +39,7 @@ def main(argv):
     for f in files:
         text = f.read_text()
         for skip, lang, code, after in BLOCK.findall(text):
+            after = after.split("```")[0]  # the prose up to the next block only
             if skip:
                 continue
             ran += 1

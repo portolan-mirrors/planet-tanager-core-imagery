@@ -18,6 +18,8 @@ import pathlib
 import shutil
 import sys
 import threading
+import urllib.error
+import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from publish import aws_session, load_config, s3_client, split_s3_uri  # noqa: E402
@@ -103,10 +105,23 @@ def publish_manifests(cfg, bucket, prefix):
     store that is not in the bucket) and data/upstream_checksums.jsonl. CI and tools/sync.py
     read both to rebuild the items."""
     done = set(DONE.read_text().split()) if DONE.exists() else set()
-    latest = {}  # a reconverted store appears twice; the last row describes what was uploaded
+    # Merge with the bucket's manifest, so a checkout that holds only some stores never drops
+    # the others' rows. A reconverted store appears twice locally; the last row is current.
+    latest = {}
+    try:
+        with urllib.request.urlopen(f"{cfg['public_base']}/data/zarr_manifest.jsonl", timeout=120) as r:
+            for line in r.read().decode().splitlines():
+                latest[json.loads(line)["rel"]] = line
+    except urllib.error.HTTPError as e:
+        if e.code not in (403, 404):
+            raise
     for line in MANIFEST.read_text().splitlines():
-        latest[json.loads(line)["rel"]] = line
-    rows = [line for rel, line in latest.items() if rel in done]
+        rel = json.loads(line)["rel"]
+        if rel in done:
+            latest[rel] = line
+    rows = list(latest.values())
+    if not rows:
+        raise SystemExit("no uploaded store to list: not publishing an empty manifest")
     body = {"zarr_manifest.jsonl": "\n".join(rows) + "\n",
             "upstream_checksums.jsonl": (ROOT / "work" / "upstream_checksums.jsonl").read_text()}
     c = s3_client(aws_session(cfg), cfg)

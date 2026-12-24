@@ -7,7 +7,7 @@ milliseconds on a clean checkout.
 
 CI clones the metadata and not the bytes, because .gitignore keeps data out of
 git. Set CI_LIGHT=1 there. It exempts asset and link hrefs with a data
-suffix (a rel:pmtiles link points at data too), and nothing else. Every structural link still resolves. Leave CI_LIGHT unset
+suffix, and rel:pmtiles links (which point at data too), and nothing else. Every structural link still resolves. Leave CI_LIGHT unset
 locally, where the bytes are on disk, and the gate checks every href.
 
 Run: python3 tests/test_links.py
@@ -78,7 +78,7 @@ for path in documents:
         if not href or is_remote(href):
             continue
         # A rel:pmtiles link points at data in object storage, like an asset.
-        if is_unpublished_data(href):
+        if link.get("rel") == "pmtiles" and is_unpublished_data(href):
             skipped += 1
             continue
         checked += 1

@@ -12,6 +12,7 @@ export PORT="${PORT:-13579}" WORK="${WORK:-/tmp/portolan-thumbs}"
 export BASEMAP_URL='https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'
 export BASEMAP_OPACITY="${BASEMAP_OPACITY:-0.8}"
 mkdir -p "$WORK"
+missing=0
 cols=("$@")
 [ ${#cols[@]} -gt 0 ] || cols=(ghg-plumes energy-mining natural-lands agriculture coastal-water-bodies urban snow-ice fire rocx2025)
 for c in "${cols[@]}"; do
@@ -26,6 +27,8 @@ for c in "${cols[@]}"; do
   # Keep a render only when it passes the skill's blank probe; otherwise restore the last one.
   if ! grep -q "gate1=PASS" <<<"$out"; then
     echo "$c: render rejected, keeping the previous thumbnail" >&2
-    if [ -f "$prev" ]; then cp "$prev" "catalog/$c/thumbnail.png"; else rm -f "catalog/$c/thumbnail.png"; fi
+    if [ -f "$prev" ]; then cp "$prev" "catalog/$c/thumbnail.png"
+    else rm -f "catalog/$c/thumbnail.png"; echo "$c: no previous thumbnail either" >&2; missing=1; fi
   fi
 done
+exit "$missing"

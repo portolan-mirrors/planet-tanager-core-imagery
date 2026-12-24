@@ -19,6 +19,12 @@ from urllib.parse import urljoin
 ROOT_URL = "https://www.planet.com/data/stac/tanager-core-imagery/catalog.json"
 DEST = pathlib.Path(__file__).resolve().parent.parent / "work" / "source"
 OUT = DEST.with_name("source.new")
+_CFG = DEST.parent.parent / "tools" / "catalog_config.yaml"
+try:
+    import yaml
+    LISTED = set(yaml.safe_load(_CFG.read_text())["collections"])
+except ImportError:  # without PyYAML, crawl every theme
+    LISTED = None
 
 
 def get(url):
@@ -40,7 +46,10 @@ def main():
         d = OUT / col["id"]
         d.mkdir(exist_ok=True)
         (d / "collection.json").write_text(json.dumps(col, indent=1))
-        items += [(col["id"], urljoin(curl, il["href"])) for il in col["links"] if il["rel"] == "item"]
+        # Items only for the themes this catalog lists: an unreviewed theme is reported by
+        # tools/sync.py from its collection.json alone and never blocks the crawl.
+        if LISTED is None or col["id"] in LISTED:
+            items += [(col["id"], urljoin(curl, il["href"])) for il in col["links"] if il["rel"] == "item"]
 
     def fetch(job):
         cid, url = job

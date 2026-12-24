@@ -46,12 +46,13 @@ def done_hrefs():
     if not MANIFEST.exists():
         return set()
     uploaded = set(UPLOADED.read_text().split()) if UPLOADED.exists() else set()
-    out = set()
+    # Only the latest row for each store path describes what is there now.
+    latest = {}
     for line in MANIFEST.read_text().splitlines():
         r = json.loads(line)
-        if (SCRATCH / "zarr" / r["rel"]).exists() or r["rel"] in uploaded:
-            out.add(r["href"])
-    return out
+        latest[r["rel"]] = r
+    return {r["href"] for r in latest.values()
+            if (SCRATCH / "zarr" / r["rel"]).exists() or r["rel"] in uploaded}
 
 
 def job(row):

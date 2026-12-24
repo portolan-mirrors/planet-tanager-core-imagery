@@ -237,7 +237,9 @@ else:
             "[profile a-profile]\nregion = eu-west-1\n",
         )
         os.environ["AWS_CONFIG_FILE"] = str(conf)
-        os.environ.pop("AWS_PROFILE", None)
+        # The sync job exports a region with its credentials; botocore would prefer it.
+        for var in ("AWS_PROFILE", "AWS_DEFAULT_REGION", "AWS_REGION"):
+            os.environ.pop(var, None)
 
         named = aws_session({"profile": "a-profile", "region": "us-west-2"})
         check(named.profile_name == "a-profile", "profile reaches the session")

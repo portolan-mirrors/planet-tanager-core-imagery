@@ -310,7 +310,11 @@ def is_transient(exc) -> bool:
         return False
     # boto3's S3Transfer wraps a ClientError in S3UploadFailedError, which carries the
     # status only in its message ("... (524) when calling the UploadPart operation").
+    # The ClientError it wraps stays on __context__, with the real HTTP status.
     if "S3UploadFailedError" in names:
+        inner = exc.__context__ or exc.__cause__
+        if inner is not None and status_of(inner) in RETRY_STATUS:
+            return True
         return any(f"({code})" in str(exc) for code in RETRY_STATUS)
     return bool(names & RETRY_EXCEPTIONS)
 

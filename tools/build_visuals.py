@@ -168,11 +168,15 @@ def build(cid, idx):
                                   "description": STYLE_TEXT[key]}
     start = min(i["properties"]["datetime"] for i in items)
     end = max(i["properties"]["datetime"] for i in items)
-    prev = col["assets"].get("overview", {})
+    # Which visual COGs the mosaic was built from, kept outside catalog/ so it is not published.
+    stamp = ROOT / "work" / "overview_sources" / f"{cid}.txt"
+    srcs = "\n".join(sorted(i["assets"]["ortho_visual"]["href"] for i in items)) + "\n"
     if not (d / "overview.tif").exists() or os.environ.get("REBUILD_OVERVIEW") == "1":
         overview(d, items)
-    elif (prev.get("start_datetime"), prev.get("end_datetime")) != (start, end):
-        raise SystemExit(f"{cid}: the scenes changed since overview.tif was built; rerun with REBUILD_OVERVIEW=1")
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(srcs)
+    elif not stamp.exists() or stamp.read_text() != srcs:
+        raise SystemExit(f"{cid}: overview.tif was not built from the current scenes; rerun with REBUILD_OVERVIEW=1")
     assets["overview"] = {"href": "./overview.tif", "type": "image/tiff; application=geotiff; profile=cloud-optimized",
                           "roles": ["visual", "overview"],
                           "title": "Overview mosaic of the scenes' visual RGB at 240 m (EPSG:3857)",

@@ -136,7 +136,7 @@ Planet releases a sample of Tanager scenes as open data in its [Tanager Core Ima
 
 ## What this mirror adds
 
-Planet publishes the spectral cubes as HDF-EOS5 files, which a reader has to download whole. This mirror converts every one of them to a [Zarr v3](https://zarr.dev/) store that clients read in parts over HTTPS: {len(allz)} stores, {gb(sum(allz.values()))} in total. Each scene has four:
+Planet publishes the spectral cubes as HDF-EOS5 files, which a reader has to download whole. This mirror converts every one of them to a [Zarr v3](https://zarr.dev/) store that clients read in parts over HTTPS: {len(allz)} stores, {gb(sum(allz.values()))} in total. Each scene has up to four, one per HDF5 file Planet published (a scene without surface reflectance has only the two radiance stores):
 
 | Asset key | Product | Grid |
 |---|---|---|
@@ -214,13 +214,15 @@ def collection_readme(cid, col, items, cols, pid):
     for it in sorted(items, key=lambda i: i["properties"]["datetime"]):
         p = it["properties"]
         rows.append(f"| `{it['id']}` | {p['datetime'][:10]} | {plain(p.get('location_description', ''))} | "
-                    f"{p['quality_category']} | {p['collection_mode'].replace('_', ' ')} | {p['cloud_percent']} |")
+                    f"{plain(p['quality_category'])} | {plain(p['collection_mode'].replace('_', ' '))} | "
+                    f"{plain(p['cloud_percent'])} |")
     modes = collections.Counter(i["properties"]["collection_mode"] for i in items)
     z = zarr_bytes(items)
     theme = cc.get("theme", "").strip()
     first = next((i for i in sorted(items, key=lambda i: i["id"]) if "ortho_sr_zarr" in i["assets"]),
                  sorted(items, key=lambda i: i["id"])[0])
     za = first["assets"].get("ortho_sr_zarr") or first["assets"]["ortho_radiance_zarr"]
+    var = "surface_reflectance" if "ortho_sr_zarr" in first["assets"] else "toa_radiance"
     t = za["proj:transform"]
     ny, nx = za["proj:shape"]
     cx, cy = t[2] + t[0] * (nx // 2 + 0.5), t[5] + t[4] * (ny // 2 + 0.5)
@@ -252,7 +254,7 @@ The spectrum at the centre pixel of scene `{first['id']}`:
 import xarray as xr
 
 ds = xr.open_zarr("{za['href']}")
-px = ds.surface_reflectance.sel(x={cx:.0f}, y={cy:.0f}, method="nearest")
+px = ds.{var}.sel(x={cx:.0f}, y={cy:.0f}, method="nearest")
 print(px.sizes, float(px.max()))
 ```
 
@@ -291,7 +293,8 @@ def collection_agents(cid, col, items, cols, pid):
              "List them, with their stores, from `items.parquet`:", "",
              "```sql",
              "SELECT id, datetime, location_description, quality_category,",
-             "       assets.ortho_sr_zarr.href AS ortho_sr",
+             "       assets.ortho_radiance_zarr.href AS ortho_radiance" if not any("ortho_sr_zarr" in i["assets"] for i in items)
+             else "       assets.ortho_sr_zarr.href AS ortho_sr",
              f"FROM read_parquet('{url}')",
              "ORDER BY datetime;",
              "```", ""]
