@@ -196,12 +196,12 @@ DESCRIPTIONS = {
 }
 
 
-SCENE_ID = re.compile(r"^\d{8}_\d{6}_\d{2}_[0-9a-f]{4}$")
+SCENE_ID = re.compile(r"[0-9]{8}_[0-9]{6}_[0-9]{2}_[0-9a-f]{4}", re.ASCII)
 
 
 def build_item(src, cid, manifest, sums):
     # Scene ids become paths and Markdown; accept only Planet's id pattern.
-    if not SCENE_ID.match(src["id"]):
+    if not SCENE_ID.fullmatch(src["id"]):
         raise SystemExit(f"unexpected scene id {src['id']!r}: check Planet's STAC before syncing it")
     p = src["properties"]
     props = {k: p[k] for k in ITEM_PROPS if k in p}
