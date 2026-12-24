@@ -38,11 +38,13 @@ LOCK = threading.Lock()
 
 
 def level0_listing(cfg, rel, local):
-    """(path, size) of every full-resolution chunk object: from the bucket, or the local copy."""
+    """Every full-resolution object: (path, size) for a chunk, (path, None) for a zarr.json,
+    whose size differs where only the bucket copy had its attributes patched."""
     if local:
         store = SCRATCH / "zarr" / rel
-        return {(f.relative_to(store).as_posix(), f.stat().st_size) for f in store.rglob("*")
-                if f.is_file() and f.name != "zarr.json" and not f.relative_to(store).parts[0].startswith("overview_")}
+        return {(f.relative_to(store).as_posix(), None if f.name == "zarr.json" else f.stat().st_size)
+                for f in store.rglob("*")
+                if f.is_file() and not f.relative_to(store).parts[0].startswith("overview_")}
     bucket, prefix = split_s3_uri(cfg["write_prefix"])
     key0 = f"{prefix}/{rel}/".lstrip("/")
     out = set()
@@ -50,8 +52,8 @@ def level0_listing(cfg, rel, local):
     for page in c.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=key0):
         for o in page.get("Contents", []):
             k = o["Key"][len(key0):]
-            if not k.endswith("zarr.json") and not k.startswith("overview_"):
-                out.add((k, o["Size"]))
+            if not k.startswith("overview_"):
+                out.add((k, None if k.endswith("zarr.json") else o["Size"]))
     return out
 
 

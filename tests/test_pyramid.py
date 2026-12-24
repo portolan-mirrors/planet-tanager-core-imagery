@@ -94,6 +94,8 @@ for ortho in (True, False):
             check(entry["spatial:shape"] == list(want.shape[1:]), f"{kind} {f}x: layout spatial:shape")
             check(entry["transform"]["scale"] == [2.0, 2.0], f"{kind} {f}x: relative scale")
             check("wavelength" in lv.coords and "fwhm" in lv.coords, f"{kind} {f}x: band coordinates")
+            check(not [k for k in lv["toa_radiance"].attrs if k.startswith("spatial:")],
+                  f"{kind} {f}x: the level cube carries level-0 spatial attributes")
             if ortho:
                 t = entry["spatial:transform"]
                 check(t == [30.0 * f, 0.0, 500000.0, 0.0, -30.0 * f, 4000000.0], f"{kind} {f}x: transform {t}")

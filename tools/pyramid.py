@@ -138,7 +138,8 @@ def add_pyramid(path):
                 arr = full[k].values
                 s, c = block_sums(arr, f)
                 coords[k] = ((ydim, xdim), mean_of(s, c).astype(arr.dtype), plain(full[k])[2])
-        vattrs = {k: v for k, v in full[cube].attrs.items() if k not in ("_FillValue", "coordinates")}
+        vattrs = {k: v for k, v in full[cube].attrs.items()
+                  if k not in ("_FillValue", "coordinates") and not k.startswith("spatial:")}
         vattrs["long_name"] = f"{cube} averaged over {f}x{f} full-resolution pixels (fill value skipped)"
         ds = xr.Dataset({cube: ((full[cube].dims), out[f], vattrs)}, coords=coords, attrs=gattrs)
         enc = {cube: {"chunks": (1, min(CHUNK, lny), min(CHUNK, lnx)),
@@ -196,8 +197,15 @@ def repair(path):
         if gw and "good_wavelengths" in grp and grp["good_wavelengths"].attrs.get("long_name") != gw:
             grp["good_wavelengths"].attrs["long_name"] = gw
             changed = True
-    if changed:
-        zarr.consolidate_metadata(str(path))
+        # The level cube takes its grid from its group and the layout, never from level 0.
+        for _n, arr in grp.arrays():
+            stale = [k for k in arr.attrs if k.startswith("spatial:")]
+            if stale:
+                for k in stale:
+                    del arr.attrs[k]
+                changed = True
+    # Always consolidate: an interrupted earlier repair may have fixed arrays but not the root.
+    zarr.consolidate_metadata(str(path))
     return changed
 
 
@@ -207,6 +215,9 @@ def unpyramid(path):
     root = zarr.open_group(str(path), mode="r+", use_consolidated=False)
     for name in [n for n, _ in root.groups() if n.startswith("overview_")]:
         shutil.rmtree(pathlib.Path(path) / name)
+    for _n, arr in root.arrays():
+        for k in [k for k in arr.attrs if k.startswith("spatial:")]:
+            del arr.attrs[k]
     attrs = dict(root.attrs)
     ms = attrs.pop("multiscales", None)
     if ms:
