@@ -305,6 +305,31 @@ def test_upload_verify():
           "verify: a wrong size fails")
 
 
+def test_conditional_manifest_write():
+    class Conflict(Exception):
+        response = {"Error": {"Code": "PreconditionFailed"}}
+
+    class Client:
+        def __init__(self):
+            self.body, self.etag, self.puts = b'{"rel": "a"}\n', '"1"', 0
+
+        def get_object(self, Bucket, Key):
+            return {"Body": io.BytesIO(self.body), "ETag": self.etag}
+
+        def put_object(self, Bucket, Key, Body, ContentType, **cond):
+            self.puts += 1
+            if self.puts == 1:  # someone else published in between
+                self.body, self.etag = b'{"rel": "a"}\n{"rel": "b"}\n', '"2"'
+                raise Conflict()
+            if cond.get("IfMatch") != self.etag:
+                raise Conflict()
+            self.body = Body
+    c = Client()
+    rows = upload_zarr.put_merged(c, "bkt", "k", [{"rel": "c"}], "rel")
+    check({r["rel"] for r in rows} == {"a", "b", "c"} and c.puts == 2,
+          "manifest write: a concurrent publish is merged in, not overwritten")
+
+
 def test_publish_waves():
     w = publish.publish_wave
     check([w("p/fire/items.parquet"), w("p/fire/styles/month.json"), w("p/fire/thumbnail.png")] == [0, 0, 0],
@@ -316,7 +341,8 @@ def test_publish_waves():
 
 def main():
     for t in (test_retry, test_crawl_get, test_checksum_reads, test_latest_and_merge, test_versioned_rel_and_staleness,
-              test_state_transitions, test_upload_verify, test_publish_waves):
+              test_state_transitions, test_upload_verify, test_publish_waves,
+              test_conditional_manifest_write):
         t()
     for m in FAILS:
         print("FAIL", m)

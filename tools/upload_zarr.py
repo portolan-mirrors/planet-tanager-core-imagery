@@ -138,11 +138,40 @@ def merged(local_rows, bucket_rows, key):
     return list(out.values())
 
 
-def read_target(client, bucket, prefix, name):
-    """Rows of a manifest at the write destination itself (not public_base, which may serve
-    another destination); none if it does not exist yet."""
-    body = remote_root(client, bucket, f"{prefix}/data/{name}".lstrip("/"))
-    return read_jsonl(body.decode()) if body is not None else []
+def read_target(client, bucket, key):
+    """(rows, ETag) of a manifest at the write destination itself (not public_base, which may
+    serve another destination); ([], None) if it does not exist yet."""
+    try:
+        obj = client.get_object(Bucket=bucket, Key=key)
+    except Exception as e:  # noqa: BLE001 - NoSuchKey or a 404 ClientError, by endpoint
+        if getattr(e, "response", {}).get("Error", {}).get("Code") in ("404", "NoSuchKey"):
+            return [], None
+        raise
+    return read_jsonl(obj["Body"].read().decode()), obj["ETag"]
+
+
+def put_merged(client, bucket, key, local_rows, field, check=None, tries=8):
+    """Merge local rows into the destination's manifest and write it only if nobody changed
+    it since it was read (a conditional put on its ETag), else read and merge again. So two
+    publishers at once never drop each other's records."""
+    import time
+    for attempt in range(tries):
+        theirs, etag = read_target(client, bucket, key)
+        rows = merged(local_rows, theirs, field)
+        if check:
+            check(rows, {r[field] for r in theirs})
+        if not rows:
+            raise SystemExit(f"an empty {key}: not publishing it")
+        cond = {"IfMatch": etag} if etag else {"IfNoneMatch": "*"}
+        try:
+            client.put_object(Bucket=bucket, Key=key, Body="".join(json.dumps(r) + "\n" for r in rows).encode(),
+                              ContentType="application/x-ndjson", **cond)
+            return rows
+        except Exception as e:  # noqa: BLE001
+            if getattr(e, "response", {}).get("Error", {}).get("Code") not in ("PreconditionFailed", "412", "ConditionalRequestConflict"):
+                raise
+            time.sleep(1 + attempt)
+    raise SystemExit(f"{key} kept changing while it was merged: try again")
 
 
 def publish_manifests(cfg, bucket, prefix):
@@ -152,21 +181,22 @@ def publish_manifests(cfg, bucket, prefix):
     done = set(DONE.read_text().split()) if DONE.exists() else set()
     c = s3_client(aws_session(cfg), cfg)
     mine = [r for r in read_jsonl(MANIFEST.read_text()) if r["rel"] in done]
-    rows = merged(mine, read_target(c, bucket, prefix, "zarr_manifest.jsonl"), "rel")
-    sums = merged(read_jsonl((ROOT / "work" / "upstream_checksums.jsonl").read_text()),
-                  read_target(c, bucket, prefix, "upstream_checksums.jsonl"), "href")
-    if not rows or not sums:
-        raise SystemExit("an empty manifest: not publishing it")
-    # Every conversion builds an overview pyramid: a new row without levels is a bug.
-    flat = [r["rel"] for r in rows if not r.get("levels")]
-    if flat:
-        raise SystemExit(f"{len(flat)} manifest rows have no overview levels, e.g. {flat[0]}")
-    body = {"zarr_manifest.jsonl": "".join(json.dumps(r) + "\n" for r in rows),
-            "upstream_checksums.jsonl": "".join(json.dumps(r) + "\n" for r in sums)}
-    for name, text in body.items():
-        c.put_object(Bucket=bucket, Key=f"{prefix}/data/{name}".lstrip("/"), Body=text.encode(),
-                     ContentType="application/x-ndjson")
-        print(f"published data/{name}", flush=True)
+
+    def stores_there(rows, listed):
+        # The upload ledger is this checkout's, not the destination's: every row the
+        # destination does not list yet must be a store that is there, complete.
+        for r in rows:
+            if r["rel"] not in listed:
+                verify(c, bucket, f"{prefix}/{r['rel']}".lstrip("/"), r)
+        # Every conversion builds an overview pyramid: a row without levels is a bug.
+        flat = [r["rel"] for r in rows if not r.get("levels")]
+        if flat:
+            raise SystemExit(f"{len(flat)} manifest rows have no overview levels, e.g. {flat[0]}")
+    put_merged(c, bucket, f"{prefix}/data/zarr_manifest.jsonl".lstrip("/"), mine, "rel", stores_there)
+    print("published data/zarr_manifest.jsonl", flush=True)
+    put_merged(c, bucket, f"{prefix}/data/upstream_checksums.jsonl".lstrip("/"),
+               read_jsonl((ROOT / "work" / "upstream_checksums.jsonl").read_text()), "href")
+    print("published data/upstream_checksums.jsonl", flush=True)
 
 
 if __name__ == "__main__":
