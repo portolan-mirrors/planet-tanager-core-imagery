@@ -268,7 +268,7 @@ def collection_readme(cid, col, items, cols, pid):
     no_sr = sorted(i["id"] for i in items if "ortho_sr_zarr" not in i["assets"])
     limits = []
     if test:
-        limits.append(f"- {len(test)} of the {len(items)} scenes have Planet's `quality_category` `test`, which Planet gives "
+        limits.append(f"- {len(test)} of the {len(items)} scenes {'has' if len(test) == 1 else 'have'} Planet's `quality_category` `test`, which Planet gives "
                       "an image that misses its sun-altitude, off-nadir or saturation thresholds: "
                       + ", ".join(f"`{x}`" for x in test) + ".")
     if no_sr:
