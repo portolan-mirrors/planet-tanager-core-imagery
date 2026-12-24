@@ -30,15 +30,17 @@ def one(href, etag):
         with urllib.request.urlopen(href, timeout=120) as r:
             want = int(r.headers["Content-Length"])
             got = r.headers.get("ETag")
+            if not got:
+                raise ValueError(f"{href}: the response has no ETag")
+            if got != etag:
+                raise RuntimeError(f"{href}: Planet serves ETag {got}, not {etag} of the sweep: rerun later")
             while chunk := r.read(8 << 20):
                 h.update(chunk)
                 n += len(chunk)
         if n != want:
             raise ConnectionError(f"{href}: read {n} of {want} bytes")
-        if got != etag:
-            raise ConnectionError(f"{href}: ETag changed from {etag} to {got} while hashing")
         return {"href": href, "size": n, "checksum": "1220" + h.hexdigest(), "etag": etag, "checked": now()}
-    rec = retry(once, tries=4)
+    rec = retry(once, tries=4)  # a short read is retried; a changed file is not
     with LOCK, OUT.open("a") as fh:
         fh.write(json.dumps(rec) + "\n")
     return rec
@@ -53,10 +55,20 @@ def stale(rows, heads):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--workers", type=int, default=12)
+    p.add_argument("--use-heads", action="store_true",
+                   help="take the ETags from work/upstream_heads.json (tools/sync.py's sweep) instead of a new sweep")
     a = p.parse_args()
     rows = read_jsonl(OUT.read_text()) if OUT.exists() else []
-    heads = sweep(asset_hrefs())
-    write_heads({**load_heads(), **heads})
+    hrefs = asset_hrefs()
+    if a.use_heads:
+        saved = load_heads()
+        missing = sorted(hrefs - set(saved))
+        if missing:
+            raise SystemExit(f"{len(missing)} files are not in work/upstream_heads.json, e.g. {missing[0]}")
+        heads = {h: saved[h] for h in hrefs}
+    else:
+        heads = sweep(hrefs)
+        write_heads({**load_heads(), **heads})
     todo = stale(rows, heads)
     print(f"{len(heads)} files, {len(todo)} to hash", flush=True)
     fails = 0

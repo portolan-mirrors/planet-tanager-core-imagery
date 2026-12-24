@@ -6,7 +6,8 @@ but a reader that takes nodata from fill_value (GDAL) would treat mask value 0 a
 tools/convert_zarr.py and tools/pyramid.py now set both.
 
 Per store, with its scratch copy under $TANAGER_SCRATCH/zarr:
-  1. the local copy must list exactly the bucket's objects (names and sizes);
+  1. the local copy must list exactly the bucket's objects (names and sizes), unless an earlier
+     run recorded its plan in work/fill_started.jsonl and stopped: that store is finished;
   2. a float array whose chunks are all stored gets the new fill_value in its zarr.json (no
      stored value changes, and no chunk is missing to read differently);
   3. any other array (the masks, whose all-zero chunks Zarr left out) is rewritten with the
@@ -35,6 +36,7 @@ from upstream import WORK, latest, now, read_jsonl  # noqa: E402
 SCRATCH = pathlib.Path(os.environ.get("TANAGER_SCRATCH", "/scratch/tanager"))
 MANIFEST = WORK / "zarr_manifest.jsonl"
 DONE = WORK / "fill_fixed.jsonl"
+STARTED = WORK / "fill_started.jsonl"  # the plan of a store, written before its copy changes
 LOCK = threading.Lock()
 
 
@@ -98,10 +100,8 @@ def rewrite(store, rel_dir, fill):
         raise RuntimeError(f"{rel_dir}: values changed in the rewrite")
 
 
-def fix(rel):
-    """Runs in a worker process. Returns (rel, changed paths) or (rel, None) if nothing to do."""
-    import zarr
-    store = SCRATCH / "zarr" / rel
+def plan(store):
+    """(arrays whose zarr.json is patched, arrays rewritten) for one store."""
     patched, rewritten = [], []
     for f in sorted(store.rglob("zarr.json")):
         meta = json.loads(f.read_text())
@@ -112,14 +112,38 @@ def fix(rel):
             continue
         d = f.parent.relative_to(store).as_posix()
         if meta["data_type"].startswith("float") and complete(store, d, meta):
-            meta["fill_value"] = float(want)
-            f.write_text(json.dumps(meta, indent=2))
             patched.append(d)
         else:
-            rewrite(store, d, want)
             rewritten.append(d)
+    return patched, rewritten
+
+
+def fix(rel, resumed=None):
+    """Runs in a worker process. Returns (rel, patched, rewritten), or (rel, None, None) if
+    there is nothing to do. A store whose earlier run stopped part way (resumed: its recorded
+    plan) is finished locally and its planned arrays are sent again."""
+    import zarr
+    store = SCRATCH / "zarr" / rel
+    patched, rewritten = plan(store)
+    if resumed:
+        patched = sorted(set(patched) | set(resumed["patched"]))
+        rewritten = sorted(set(rewritten) | set(resumed["rewritten"]))
     if not patched and not rewritten:
         return rel, None, None
+    with LOCK, STARTED.open("a") as fh:  # before anything changes, so a rerun can finish it
+        fh.write(json.dumps({"rel": rel, "patched": patched, "rewritten": rewritten}) + "\n")
+    for d in patched:
+        f = store / d / "zarr.json"
+        meta = json.loads(f.read_text())
+        want = cf_fill(meta)
+        if want is not None and not same(meta["fill_value"], want):
+            meta["fill_value"] = float(want)
+            f.write_text(json.dumps(meta, indent=2))
+    for d in rewritten:
+        meta = json.loads((store / d / "zarr.json").read_text())
+        want = cf_fill(meta)
+        if want is not None and not same(meta["fill_value"], want):
+            rewrite(store, d, want)
     zarr.consolidate_metadata(str(store))
     return rel, patched, rewritten
 
@@ -132,6 +156,7 @@ def main():
     a = p.parse_args()
     rows = list(latest(read_jsonl(MANIFEST.read_text()), "rel").values())
     done = {r["rel"] for r in read_jsonl(DONE.read_text())} if DONE.exists() else set()
+    started = {r["rel"]: r for r in read_jsonl(STARTED.read_text())} if STARTED.exists() else {}
     todo = [r for r in rows if r["rel"] not in done][: a.limit]
     missing = [r["rel"] for r in todo if not (SCRATCH / "zarr" / r["rel"]).exists()]
     if missing:
@@ -155,6 +180,8 @@ def main():
 
     # 1. every local copy must be the bucket's, before anything changes
     def check(rel):
+        if rel in started:  # changed locally by a run that stopped: it is finished, not compared
+            return rel
         if listing_local(SCRATCH / "zarr" / rel) != listing_remote(client(), bucket, key0(rel)):
             raise RuntimeError(f"{rel}: local copy differs from the bucket's")
         return rel
@@ -172,10 +199,11 @@ def main():
         rel, patched, rewritten = res
         store = SCRATCH / "zarr" / rel
         if patched is not None:
-            files = [store / d / "zarr.json" for d in patched]
-            for d in rewritten:
-                files += [f for f in (store / d).rglob("*") if f.is_file()]
-            for f in files + [store / "zarr.json"]:
+            # Chunks first, then the arrays' metadata, the root's consolidated metadata last,
+            # so a reader never sees new metadata over chunks that are not there yet.
+            chunks = [f for d in rewritten for f in (store / d).rglob("*") if f.is_file() and f.name != "zarr.json"]
+            metas = [store / d / "zarr.json" for d in sorted(set(patched) | set(rewritten))]
+            for f in chunks + metas + [store / "zarr.json"]:
                 ct = "application/json" if f.name.endswith(".json") else "application/octet-stream"
                 client().upload_file(str(f), bucket, f"{key0(rel)}/{f.relative_to(store).as_posix()}",
                                      ExtraArgs={"ContentType": ct})
@@ -190,7 +218,7 @@ def main():
 
     with cf.ProcessPoolExecutor(a.workers) as pool, cf.ThreadPoolExecutor(2) as up:
         ups = []
-        for f in cf.as_completed([pool.submit(fix, rel) for rel in ok]):
+        for f in cf.as_completed([pool.submit(fix, rel, started.get(rel)) for rel in ok]):
             try:
                 ups.append(up.submit(ship, f.result()))
             except Exception as e:  # noqa: BLE001

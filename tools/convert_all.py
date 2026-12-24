@@ -26,9 +26,11 @@ import pathlib
 import subprocess
 import sys
 import threading
+import urllib.error
+import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from upstream import head, latest, load_heads, now, read_jsonl  # noqa: E402
+from upstream import head, latest, load_heads, now, read_jsonl, retry  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRATCH = pathlib.Path(os.environ.get("TANAGER_SCRATCH", "/scratch/tanager"))
@@ -50,12 +52,26 @@ def manifest_rows():
     return read_jsonl(MANIFEST.read_text()) if MANIFEST.exists() else []
 
 
-def zarr_rel(item, asset_key, used=frozenset()):
+def published(rel):
+    """Whether the bucket already holds a store at rel (its root zarr.json answers)."""
+    from publish import load_config
+    url = f"{load_config()['public_base']}/{rel}/zarr.json"
+    try:
+        retry(lambda: urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=60).close())
+        return True
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 404):
+            return False
+        raise
+
+
+def zarr_rel(item, asset_key, used=frozenset(), taken=published):
     """The store path: the plain name for a first conversion, then .r2, .r3 ... for a
-    replacement, so no store path is ever reused."""
+    replacement. A path in this checkout's manifest or already in the bucket is never
+    reused, so a fresh or stale checkout cannot write over a published store."""
     base = f"data/{item}/{item}_{product(asset_key)}"
     rel, n = f"{base}.zarr", 1
-    while rel in used:
+    while rel in used or taken(rel):
         n += 1
         rel = f"{base}.r{n}.zarr"
     return rel
@@ -80,11 +96,14 @@ def stale_hrefs(hrefs, rows=None, heads=None):
     return sorted(h for h in set(hrefs) if not is_current(cur.get(h), heads, uploaded))
 
 
-def download(href, h5):
-    """Download href to h5 and return its ETag, retrying until the file's ETag is the same
-    before and after, so the bytes are all from one version of the file."""
+def download(href, h5, expected=None):
+    """Download href to h5 and return its ETag and size, retrying until the file's ETag is the
+    same before and after, so the bytes are all from one version of the file. With expected
+    (the ETag of the sync's sweep), a file that changed since the sweep fails the run."""
     for attempt in range(3):
         before = head(href)
+        if expected and before["etag"] != expected:
+            raise RuntimeError(f"{href} changed since the sweep ({expected} -> {before['etag']}): rerun later")
         h5.unlink(missing_ok=True)
         subprocess.run(["curl", "-sSf", "--retry", "5", "-o", str(h5), href], check=False)
         if h5.exists() and h5.stat().st_size == before["size"] and head(href)["etag"] == before["etag"]:
@@ -99,7 +118,7 @@ def job(row, rel):
     dst = SCRATCH / "zarr" / rel
     dst.parent.mkdir(parents=True, exist_ok=True)
     h5.parent.mkdir(parents=True, exist_ok=True)
-    src = download(href, h5)
+    src = download(href, h5, load_heads().get(href, {}).get("etag"))
     size = src["size"]
     # The file is on disk anyway: record its checksum so checksum_upstream.py need not
     # stream it a second time.

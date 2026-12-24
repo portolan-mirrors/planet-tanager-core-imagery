@@ -39,6 +39,7 @@ set -euo pipefail  # each step needs the previous one; a failed gate must stop t
 uv venv .venv
 uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python tools/crawl_source.py         # Planet's STAC into work/source/
+.venv/bin/python tools/sync.py fetch           # the bucket's manifest and checksums, so only missing stores are converted
 .venv/bin/python tools/measure_hdf5.py         # HDF5 sizes into work/hdf5_sizes.csv
 .venv/bin/python tools/convert_all.py          # HDF5 to Zarr in $TANAGER_SCRATCH, about 2.5 h
 .venv/bin/python tools/checksum_upstream.py    # size and sha256 of every Planet asset

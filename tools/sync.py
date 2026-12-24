@@ -3,7 +3,6 @@
 State lives in the bucket at data/sync_state.json, next to the Zarr manifest:
   probe        the ETag of Planet's catalog.json and of each collection.json, as served to
                the crawl the state describes
-  assets       the ETag of every Planet file the items link (HDF5, COGs, masks)
   collections  per Planet collection: `synced` (when it last changed), the sha256 of each
                item's JSON at that time, and `item_updated`, when each item last changed
   pending      true while new scenes are only partly converted
@@ -13,12 +12,16 @@ Commands:
                    appeared, or a conversion is pending. Writes it to $GITHUB_OUTPUT too.
   run [--confirm]  crawl Planet's STAC, hash every item, HEAD every file the items link, and find
                    the collections whose items were added, removed or edited, or whose files
-                   Planet replaced behind the same href (a changed ETag). Without --confirm it prints what is due and why and
+                   have no record of the version Planet serves now: a file Planet replaced
+                   behind the same href has a new ETag, and the published Zarr manifest and
+                   checksums record the ETag each conversion and checksum was made from. Without --confirm it prints what is due and why and
                    changes nothing. With it, it converts the new and replaced HDF5 files to Zarr (at most
                    --max-convert per run, one at a time, uploading and deleting each), records
                    the checksums of the new upstream assets, and once every new file is converted
                    rebuilds the catalog, re-renders the changed collections' visuals, runs the
                    gates and publishes. Unchanged collections keep their files and `updated`.
+  fetch            copy the bucket's Zarr manifest and checksums into work/, so a manual rebuild
+                   on a new checkout converts and hashes only what the bucket lacks
   init             write the state of work/source to work/sync_state.json as the new baseline.
                    Run it before tools/build_catalog.py in a manual rebuild, so collection
                    `updated` times match it.
@@ -45,7 +48,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from convert_all import stale_hrefs  # noqa: E402
 from publish import aws_session, load_config, s3_client, split_s3_uri  # noqa: E402
-from upstream import asset_hrefs, load_heads, sweep, write_heads  # noqa: E402
+from upstream import asset_hrefs, out_of_date, read_jsonl, stamp, sweep, write_heads  # noqa: E402
 
 WORK = ROOT / "work"
 SRC = WORK / "source"
@@ -149,10 +152,34 @@ def item_files():
     return out
 
 
-def replaced_files(state, heads):
-    """Hrefs whose ETag differs from the one recorded at the last sync."""
-    old = state.get("assets") or {}
-    return sorted(h for h, v in heads.items() if h in old and old[h] != v["etag"])
+def published_records():
+    """The bucket's Zarr manifest and checksum rows (empty before the first publish)."""
+    out = []
+    for name in ("zarr_manifest.jsonl", "upstream_checksums.jsonl"):
+        try:
+            out.append(read_jsonl(http_get(f"{PUB}/data/{name}").decode()))
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            out.append([])
+    return out
+
+
+def local_records():
+    return [read_jsonl((WORK / n).read_text()) if (WORK / n).exists() else []
+            for n in ("zarr_manifest.jsonl", "upstream_checksums.jsonl")]
+
+
+def stale_files(heads, records):
+    """Files whose records are not of the version Planet serves now (tools/upstream.py)."""
+    return out_of_date(heads, *records, asset_hrefs(hdf5_only=True))
+
+
+def recorded_since(records, files, since):
+    """{(collection, item)} whose files have a conversion or checksum made after `since`:
+    in a manual rebuild, the items whose files were replaced and redone."""
+    newer = {r["href"] for rows in records for r in rows if stamp(r)[0] > since}
+    return {k for k, hrefs in files.items() if hrefs & newer}
 
 
 def touched_items(state, hashes, replaced, files):
@@ -273,11 +300,13 @@ def cmd_run(a):
               "tools/catalog_config.yaml by hand. It is left out of this run.")
         shutil.rmtree(SRC / pid)  # nothing downstream may measure, convert or checksum it
         hashes.pop(pid)
+    # One sweep is the snapshot of the whole run: conversion, hashing and the final check
+    # all compare against it, and a file that changes during the run fails it.
     heads = sweep(asset_hrefs())
-    write_heads({**load_heads(), **heads})
-    replaced = replaced_files(state, heads)
+    write_heads(heads)
+    replaced = stale_files(heads, published_records())
     for h in replaced:
-        print(f"replaced upstream: {h}")
+        print(f"no record of the current version: {h}")
     files = item_files()
     due, _ = diff(state, hashes, replaced, files)
     for pid, why in due.items():
@@ -290,14 +319,13 @@ def cmd_run(a):
         print("dry run: nothing converted or published")
         return 0
     if not due:
-        state.update(probe=probe, last_check=now(), pending=False,
-                     assets={h: v["etag"] for h, v in heads.items()})
+        state.update(probe=probe, last_check=now(), pending=False)
         put_state(state)
         print("nothing changed")
         return 0
 
     fetch_work_files()
-    run([PY, "tools/measure_hdf5.py"])
+    run([PY, "tools/measure_hdf5.py", "--use-heads"])
     todo = unconverted()
     print(f"{len(todo)} HDF5 files to convert", flush=True)
     for _ in range(min(len(todo), a.max_convert)):
@@ -311,7 +339,10 @@ def cmd_run(a):
         output(published="false")
         return 0
 
-    run([PY, "tools/checksum_upstream.py", "--workers", "8"])  # the new COGs and masks
+    run([PY, "tools/checksum_upstream.py", "--workers", "8", "--use-heads"])  # new and replaced COGs and masks
+    left = stale_files(heads, local_records())
+    if left:
+        raise SystemExit(f"{len(left)} files still have no record of their current version, e.g. {left[0]}")
     run([PY, "tools/upload_zarr.py", "--confirm", "--manifests"])
     stamp = now()
     touched = touched_items(state, hashes, replaced, files)
@@ -320,8 +351,7 @@ def cmd_run(a):
         state["collections"][pid] = {
             "synced": stamp, "items": hashes.get(pid, {}),
             "item_updated": item_updated(old, hashes.get(pid, {}), touched.get(pid, set()), stamp, CFG["synced"])}
-    state.update(probe=probe, last_check=stamp, pending=False,
-                 assets={h: v["etag"] for h, v in heads.items()})
+    state.update(probe=probe, last_check=stamp, pending=False)
     STATE.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
     cids = [CFG["collections"][p].get("id", p) for p in due]
     run([PY, "tools/build_catalog.py"])
@@ -351,13 +381,21 @@ def cmd_init(a):
     hashes = item_hashes()
     probe = crawl_probe()
     heads = sweep(asset_hrefs())
-    write_heads({**load_heads(), **heads})
+    write_heads(heads)
+    records = local_records()
+    left = stale_files(heads, records)
+    if left:
+        raise SystemExit(f"{len(left)} files have no conversion or checksum of the version Planet serves "
+                         f"now, e.g. {left[0]}: run tools/measure_hdf5.py, convert_all.py and "
+                         "checksum_upstream.py first")
     remote = remote_state() or {}
     old = remote.get("collections", {})
-    stamp = now()
-    replaced = replaced_files(remote, heads) if remote else []
+    stamp_now = now()
     files = item_files()
-    touched = touched_items({"collections": old}, hashes, replaced, files)
+    touched = touched_items({"collections": old}, hashes, [], files)
+    for pid, rec in old.items():
+        for p, iid in recorded_since(records, {k: v for k, v in files.items() if k[0] == pid}, rec.get("synced", "")):
+            touched.setdefault(p, set()).add(iid)
 
     def changed(pid):
         return pid in touched or set(old.get(pid, {}).get("items", {})) != set(hashes.get(pid, {}))
@@ -367,14 +405,13 @@ def cmd_init(a):
         rec = old.get(pid)
         if rec is None:
             return CFG["synced"]
-        return stamp if changed(pid) else rec["synced"]
+        return stamp_now if changed(pid) else rec["synced"]
 
-    state = {"probe": probe, "last_check": stamp, "pending": False,
-             "assets": {h: v["etag"] for h, v in heads.items()},
+    state = {"probe": probe, "last_check": stamp_now, "pending": False,
              "collections": {pid: {"synced": synced(pid), "items": hashes.get(pid, {}),
                                    "item_updated": item_updated(old.get(pid), hashes.get(pid, {}),
                                                                 touched.get(pid, set()) if pid in old else set(),
-                                                                stamp, CFG["synced"])}
+                                                                stamp_now, CFG["synced"])}
                              for pid in CFG["collections"]}}
     STATE.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
     print(f"wrote {STATE.relative_to(ROOT)}: {sum(map(len, hashes.values()))} items. Build and publish, "
@@ -386,6 +423,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("probe")
+    sub.add_parser("fetch", help="copy the bucket's Zarr manifest and checksums into work/ (before a manual rebuild)")
     r = sub.add_parser("run")
     r.add_argument("--confirm", action="store_true")
     r.add_argument("--force", action="store_true", help="rebuild the collections even if no item changed")
@@ -393,7 +431,8 @@ def main():
     i = sub.add_parser("init")
     i.add_argument("--confirm", action="store_true")
     a = ap.parse_args()
-    return {"probe": cmd_probe, "run": cmd_run, "init": cmd_init}[a.cmd](a)
+    return {"probe": cmd_probe, "run": cmd_run, "init": cmd_init,
+            "fetch": lambda _a: fetch_work_files() or 0}[a.cmd](a)
 
 
 if __name__ == "__main__":

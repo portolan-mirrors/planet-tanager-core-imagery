@@ -35,6 +35,18 @@ def content_type(name):
     return "application/json" if name.endswith(".json") else "application/octet-stream"
 
 
+def remote_root(client, bucket, key):
+    """The bytes of an object, or None if it does not exist."""
+    try:
+        return client.get_object(Bucket=bucket, Key=key)["Body"].read()
+    except client.exceptions.NoSuchKey:
+        return None
+    except Exception as e:  # noqa: BLE001 - botocore raises ClientError 404 for some endpoints
+        if getattr(e, "response", {}).get("Error", {}).get("Code") in ("404", "NoSuchKey"):
+            return None
+        raise
+
+
 def verify(client, bucket, key0, row):
     """The bucket's object count and bytes under key0; raises unless they equal the row's."""
     n = b = 0
@@ -89,9 +101,17 @@ def main():
             store = SCRATCH / "zarr" / r["rel"]
             files = [f for f in store.rglob("*") if f.is_file()]
             key0 = f"{prefix}/{r['rel']}".lstrip("/")
-            jobs = [(f, f"{key0}/{f.relative_to(store).as_posix()}") for f in files]
+            root = store / "zarr.json"
+            jobs = [(f, f"{key0}/{f.relative_to(store).as_posix()}") for f in files if f != root]
             try:
+                # Never write into another store: a root zarr.json already in the bucket must be
+                # this store's own (from an interrupted upload of it). The root goes last, so a
+                # store is only readable once all its objects are there.
+                theirs = remote_root(client(), bucket, f"{key0}/zarr.json")
+                if theirs is not None and theirs != root.read_bytes():
+                    raise RuntimeError(f"the bucket holds a different store at {r['rel']}: not overwriting it")
                 list(ex.map(put, jobs))
+                put((root, f"{key0}/zarr.json"))
                 n, b = verify(client(), bucket, key0, r)
             except Exception as e:  # noqa: BLE001 - report and move on; rerun resumes
                 fails += 1

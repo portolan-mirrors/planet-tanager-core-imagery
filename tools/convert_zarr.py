@@ -224,6 +224,24 @@ def build(src, item_id, asset_key, href):
     return ds, encoding, meta
 
 
+def is_zarr_store(path):
+    """A directory (not a link) whose zarr.json is a file holding Zarr v3 group metadata, or
+    an empty directory: the only things the converter may delete and replace."""
+    if os.path.islink(path) or not os.path.isdir(path):
+        return False
+    if not os.listdir(path):
+        return True
+    meta = os.path.join(path, "zarr.json")
+    if os.path.islink(meta) or not os.path.isfile(meta):
+        return False
+    try:
+        with open(meta) as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return False
+    return isinstance(doc, dict) and doc.get("zarr_format") == 3 and doc.get("node_type") == "group"
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("src")
@@ -237,10 +255,11 @@ def main(argv=None):
     a.dst = os.path.normpath(a.dst)
     if not a.dst.endswith(".zarr"):
         raise SystemExit(f"destination must end in .zarr: {a.dst}")
-    if os.path.exists(a.dst) and not os.path.exists(os.path.join(a.dst, "zarr.json")):
-        raise SystemExit(f"{a.dst} exists and is not a Zarr store: not replacing it")
-    ds, enc, meta = build(a.src, a.item, a.asset, a.href)
     tmp = a.dst + ".partial"
+    for path in (a.dst, tmp):
+        if os.path.lexists(path) and not is_zarr_store(path):
+            raise SystemExit(f"{path} exists and is not a Zarr v3 store: not replacing it")
+    ds, enc, meta = build(a.src, a.item, a.asset, a.href)
     shutil.rmtree(tmp, ignore_errors=True)
     warnings.filterwarnings("ignore", message="Consolidated metadata")
     ds.to_zarr(tmp, mode="w", zarr_format=3, encoding=enc, consolidated=True)

@@ -8,8 +8,10 @@ Planet can replace a file behind an unchanged href. The mirror notices by its ET
 A record whose ETag differs from the current one is stale and is redone.
 
 Several rows can describe one href or one store over time. `latest()` picks the current one
-by its time stamp (`revised`, else `converted` or `checked`); rows from before the stamps
-existed count as oldest.
+by `stamp()`: first the version time (`converted` for a store, `checked` for a checksum), so a
+later conversion of a replaced file always wins; then the revision time (`revised`, set when
+a tool corrects a row's metadata), which orders rows of one version. Rows from before the
+stamps existed count as oldest.
 """
 import concurrent.futures as cf
 import datetime as dt
@@ -50,7 +52,10 @@ def head(href):
     def once():
         req = urllib.request.Request(href, method="HEAD")
         with urllib.request.urlopen(req, timeout=60) as r:
-            return {"etag": r.headers.get("ETag"), "size": int(r.headers["Content-Length"])}
+            etag = r.headers.get("ETag")
+            if not etag:  # without one, a replaced file could never be told apart
+                raise ValueError(f"{href}: the response has no ETag")
+            return {"etag": etag, "size": int(r.headers["Content-Length"])}
     return retry(once)
 
 
@@ -83,7 +88,8 @@ def write_heads(heads):
 
 
 def stamp(row):
-    return row.get("revised") or row.get("converted") or row.get("checked") or ""
+    """Sort key of a row: (version time, revision time)."""
+    return (row.get("converted") or row.get("checked") or "", row.get("revised") or "")
 
 
 def latest(rows, key):
@@ -99,3 +105,19 @@ def latest(rows, key):
 
 def read_jsonl(text):
     return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
+def out_of_date(heads, manifest_rows, checksum_rows, hdf5):
+    """The hrefs whose records are not of the version Planet serves now. Every file needs a
+    checksum of that version; an HDF5 file (in `hdf5`) also needs a Zarr conversion of it.
+    A file with no record at all is out of date too. Each needs converting or hashing."""
+    man = latest(manifest_rows, "href")
+    sums = latest(checksum_rows, "href")
+    out = []
+    for href, h in sorted(heads.items()):
+        ok = href in sums and sums[href].get("etag") == h["etag"]
+        if href in hdf5:
+            ok = ok and href in man and man[href].get("source_etag") == h["etag"]
+        if not ok:
+            out.append(href)
+    return out

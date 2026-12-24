@@ -110,7 +110,10 @@ def test_latest_and_merge():
     cur = upstream.latest(rows, "k")
     check(cur["a"]["v"] == 2, "latest: the newest stamp wins")
     check(cur["b"]["v"] == 5, "latest: on equal stamps the later row wins")
-    check(upstream.stamp({"revised": "z", "converted": "a"}) == "z", "stamp: revised comes first")
+    cur = upstream.latest([{"k": "a", "converted": "T1"}, {"k": "a", "converted": "T0", "revised": "T9"}], "k")
+    check(cur["a"]["converted"] == "T1", "latest: a later conversion beats a later revision of an older one")
+    cur = upstream.latest([{"k": "a", "v": 1}, {"k": "a", "v": 2, "revised": "T9"}, {"k": "a", "v": 3}], "k")
+    check(cur["a"]["v"] == 2, "latest: within one version, the latest revision wins")
     bucket = [{"rel": "s", "bytes": 1, "converted": "2026-01-02T00:00:00Z"}]
     stale_local = [{"rel": "s", "bytes": 9, "converted": "2026-01-01T00:00:00Z"}]
     newer_local = [{"rel": "s", "bytes": 7, "converted": "2026-01-02T00:00:00Z", "revised": "2026-01-03T00:00:00Z"}]
@@ -125,10 +128,13 @@ def test_latest_and_merge():
 def test_versioned_rel_and_staleness():
     item, key = "20250101_000000_00_4001", "ortho_sr_hdf5"
     base = f"data/{item}/{item}_ortho_sr.zarr"
-    check(convert_all.zarr_rel(item, key) == base, "rel: a first conversion has the plain name")
-    check(convert_all.zarr_rel(item, key, {base}) == base.replace(".zarr", ".r2.zarr"), "rel: a replacement gets .r2")
-    check(convert_all.zarr_rel(item, key, {base, base.replace(".zarr", ".r2.zarr")}).endswith(".r3.zarr"),
+    free = lambda rel: False  # noqa: E731
+    check(convert_all.zarr_rel(item, key, taken=free) == base, "rel: a first conversion has the plain name")
+    check(convert_all.zarr_rel(item, key, {base}, free) == base.replace(".zarr", ".r2.zarr"), "rel: a replacement gets .r2")
+    check(convert_all.zarr_rel(item, key, {base, base.replace(".zarr", ".r2.zarr")}, free).endswith(".r3.zarr"),
           "rel: and then .r3")
+    check(convert_all.zarr_rel(item, key, set(), lambda rel: rel == base).endswith(".r2.zarr"),
+          "rel: a path already in the bucket is never reused, even if this checkout does not know it")
     with tempfile.TemporaryDirectory() as tmp:
         real = convert_all.UPLOADED
         convert_all.UPLOADED = pathlib.Path(tmp) / "uploaded.txt"
@@ -159,14 +165,75 @@ def test_versioned_rel_and_staleness():
           "checksums: new and replaced files are hashed")
 
 
+class FakeBody(io.BytesIO):
+    def __init__(self, body, headers):
+        super().__init__(body)
+        self.headers = headers
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_checksum_reads():
+    def serve(responses):
+        calls = []
+
+        def urlopen(url, timeout):
+            calls.append(url)
+            return responses[min(len(calls), len(responses)) - 1]()
+        return urlopen, calls
+    real_open, real_out, real_retry = checksum_upstream.urllib.request.urlopen, checksum_upstream.OUT, checksum_upstream.retry
+    with tempfile.TemporaryDirectory() as tmp:
+        checksum_upstream.OUT = pathlib.Path(tmp) / "sums.jsonl"
+        checksum_upstream.retry = lambda fn, tries: upstream.retry(fn, tries=tries, wait=0)
+        try:
+            short = lambda: FakeBody(b"abc", {"Content-Length": "5", "ETag": '"e"'})  # noqa: E731
+            full = lambda: FakeBody(b"abcde", {"Content-Length": "5", "ETag": '"e"'})  # noqa: E731
+            checksum_upstream.urllib.request.urlopen, calls = serve([short, full])
+            rec = checksum_upstream.one("https://x/f", '"e"')
+            check(len(calls) == 2 and rec["size"] == 5, "checksum: a short read is retried, not recorded")
+            checksum_upstream.urllib.request.urlopen, calls = serve([short])
+            check(raises(ConnectionError, lambda: checksum_upstream.one("https://x/g", '"e"')),
+                  "checksum: a read that stays short fails")
+            other = lambda: FakeBody(b"abcde", {"Content-Length": "5", "ETag": '"new"'})  # noqa: E731
+            checksum_upstream.urllib.request.urlopen, calls = serve([other])
+            check(raises(RuntimeError, lambda: checksum_upstream.one("https://x/h", '"e"')) and len(calls) == 1,
+                  "checksum: a file changed since the sweep fails at once")
+            noetag = lambda: FakeBody(b"abcde", {"Content-Length": "5"})  # noqa: E731
+            checksum_upstream.urllib.request.urlopen, calls = serve([noetag])
+            check(raises(ValueError, lambda: checksum_upstream.one("https://x/i", '"e"')),
+                  "checksum: a response without an ETag fails")
+            rows = upstream.read_jsonl(checksum_upstream.OUT.read_text())
+            check([r["href"] for r in rows] == ["https://x/f"], "checksum: only the complete read is recorded")
+        finally:
+            checksum_upstream.urllib.request.urlopen = real_open
+            checksum_upstream.OUT, checksum_upstream.retry = real_out, real_retry
+
+
 def test_state_transitions():
     pid = next(iter(sync.CFG["collections"]))
-    state = {"assets": {"h1": "e1", "h2": "e2"},
-             "collections": {pid: {"synced": "T0", "items": {"i1": "x", "i2": "y"},
+    state = {"collections": {pid: {"synced": "T0", "items": {"i1": "x", "i2": "y"},
                                    "item_updated": {"i1": "T-1", "i2": "T0"}}}}
-    heads = {"h1": {"etag": "e1"}, "h2": {"etag": "E2"}, "h3": {"etag": "e3"}}
-    replaced = sync.replaced_files(state, heads)
-    check(replaced == ["h2"], f"replaced: only a known file with a new ETag counts, got {replaced}")
+    # h1 a COG, h2 an HDF5 Planet replaced (new ETag), h4 an HDF5 hashed but never converted,
+    # h3 a new file with no record.
+    heads = {"h1": {"etag": "e1"}, "h2": {"etag": "E2"}, "h3": {"etag": "e3"}, "h4": {"etag": "e4"}}
+    man = [{"href": "h2", "rel": "r", "source_etag": "e2"}]
+    sums = [{"href": "h1", "etag": "e1"}, {"href": "h2", "etag": "e2"}, {"href": "h4", "etag": "e4"}]
+    replaced = upstream.out_of_date(heads, man, sums, {"h2", "h4"})
+    check(replaced == ["h2", "h3", "h4"], f"out_of_date: replaced, unrecorded and unconverted files, got {replaced}")
+    man2 = man + [{"href": "h2", "rel": "r2", "source_etag": "E2", "converted": "T1"},
+                  {"href": "h4", "rel": "r4", "source_etag": "e4", "converted": "T1"}]
+    sums2 = sums + [{"href": "h2", "etag": "E2", "checked": "T1"}, {"href": "h3", "etag": "e3", "checked": "T1"}]
+    check(upstream.out_of_date(heads, man2, sums2, {"h2", "h4"}) == [], "out_of_date: all redone, nothing left")
+    old_revised = man2 + [{"href": "h2", "rel": "r", "source_etag": "e2", "revised": "T9"}]
+    check(upstream.out_of_date(heads, old_revised, sums2, {"h2", "h4"}) == [],
+          "out_of_date: a later revision of the old store does not make it current again")
+    since = sync.recorded_since([man2, sums2], {(pid, "i1"): {"h1"}, (pid, "i2"): {"h2"}}, "T0")
+    check(since == {(pid, "i2")}, f"recorded_since: items with files redone after the sync, got {since}")
+    replaced = ["h2"]
     files = {(pid, "i1"): {"h1"}, (pid, "i2"): {"h2"}}
     hashes = {pid: {"i1": "x", "i2": "y"}}
     due, _ = sync.diff(state, hashes, replaced, files)
@@ -208,7 +275,7 @@ def test_upload_verify():
 
 
 def main():
-    for t in (test_retry, test_crawl_get, test_latest_and_merge, test_versioned_rel_and_staleness,
+    for t in (test_retry, test_crawl_get, test_checksum_reads, test_latest_and_merge, test_versioned_rel_and_staleness,
               test_state_transitions, test_upload_verify):
         t()
     for m in FAILS:

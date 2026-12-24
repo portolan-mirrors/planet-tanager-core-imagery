@@ -30,7 +30,7 @@ import threading
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from publish import aws_session, load_config, s3_client, split_s3_uri  # noqa: E402
-from upstream import latest, read_jsonl  # noqa: E402
+from upstream import latest, now, read_jsonl  # noqa: E402
 
 SCRATCH = pathlib.Path(os.environ.get("TANAGER_SCRATCH", "/scratch/tanager"))
 MANIFEST = ROOT / "work" / "zarr_manifest.jsonl"
@@ -150,7 +150,9 @@ def main():
         if missing:
             raise SystemExit(f"{len(missing)} stores have no pyramid yet, e.g. {missing[0]}")
         for rel, d in done.items():  # the last record of a store wins (a repair follows the first)
-            rows[rel].update(objects=d["objects"], bytes=d["bytes"], levels=d["levels"])
+            if (rows[rel]["objects"], rows[rel]["bytes"], rows[rel].get("levels")) != (d["objects"], d["bytes"], d["levels"]):
+                # revised: the merge on publish (tools/upload_zarr.py) prefers this row to the bucket's
+                rows[rel].update(objects=d["objects"], bytes=d["bytes"], levels=d["levels"], revised=now())
         MANIFEST.write_text("".join(json.dumps(r) + "\n" for r in rows.values()))
         print(f"manifest updated for {len(done)} stores")
         return 0
