@@ -37,22 +37,44 @@ DONE = ROOT / "work" / "pyramid_done.jsonl"
 LOCK = threading.Lock()
 
 
+def level0_listing(cfg, rel, local):
+    """(path, size) of every full-resolution chunk object: from the bucket, or the local copy."""
+    if local:
+        store = SCRATCH / "zarr" / rel
+        return {(f.relative_to(store).as_posix(), f.stat().st_size) for f in store.rglob("*")
+                if f.is_file() and f.name != "zarr.json" and not f.relative_to(store).parts[0].startswith("overview_")}
+    bucket, prefix = split_s3_uri(cfg["write_prefix"])
+    key0 = f"{prefix}/{rel}/".lstrip("/")
+    out = set()
+    c = s3_client(aws_session(cfg), cfg)
+    for page in c.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=key0):
+        for o in page.get("Contents", []):
+            k = o["Key"][len(key0):]
+            if not k.endswith("zarr.json") and not k.startswith("overview_"):
+                out.add((k, o["Size"]))
+    return out
+
+
 def prepare(rel, item, objects, full_upload):
     """Runs in a worker process: local metadata fixes, then the pyramid. Returns the mode of
     upload the store needs: "full" for a new pyramid, "json" for metadata repairs only."""
     import zarr
     from convert_zarr import ATTRIBUTION
     from patch_store_attrs import GOOD_LONG_NAME
-    from pyramid import add_pyramid, repair, store_size
+    from pyramid import add_pyramid, repair, store_size, unpyramid
     path = SCRATCH / "zarr" / rel
-    root = zarr.open_group(str(path), mode="r+")
+    if full_upload:
+        # A store with no completion record is rebuilt from scratch, even if an interrupted or
+        # older run left a pyramid behind, so its levels always pass today's check.
+        unpyramid(path)
+        # The local copy must hold exactly the bucket's full-resolution chunks: a missing or
+        # misnamed one would read as fill values and be averaged into the overviews.
+        cfg = load_config()
+        if level0_listing(cfg, rel, True) != level0_listing(cfg, rel, False):
+            raise RuntimeError(f"{rel}: local chunks differ from the bucket's")
+    root = zarr.open_group(str(path), mode="r+", use_consolidated=False)
     mode = "full"
     if "multiscales" not in root.attrs:
-        # The local copy must be complete: a missing shard would read as fill values and
-        # be averaged into the overviews.
-        n0, _ = store_size(path)
-        if n0 != objects:
-            raise RuntimeError(f"{rel}: {n0} local objects, the bucket manifest lists {objects}")
         root.attrs["attribution"] = ATTRIBUTION.format(year=item[:4])
         if "good_wavelengths" in root:
             root["good_wavelengths"].attrs["long_name"] = GOOD_LONG_NAME
@@ -73,7 +95,7 @@ def prepare(rel, item, objects, full_upload):
     return rel, levels, n, b, mode
 
 
-def upload(client, bucket, prefix, rel, mode, workers=8):
+def upload(client, bucket, prefix, rel, mode, workers=5):
     store = SCRATCH / "zarr" / rel
     key0 = f"{prefix}/{rel}".lstrip("/")
     files = [f for f in store.rglob("*") if f.is_file()]
@@ -154,7 +176,8 @@ def main():
         return rel, b
 
     fails = 0
-    # Two uploads at a time with 8 threads each keeps the bucket at 16 parallel requests.
+    # Two uploads at a time with 5 threads each, plus one listing per worker, keeps the bucket
+    # at about 16 parallel requests.
     with cf.ProcessPoolExecutor(a.workers) as pool, cf.ThreadPoolExecutor(2) as up:
         futs = [pool.submit(prepare, r["rel"], r["item"], r["objects"], not a.repair) for r in todo]
         ups = []

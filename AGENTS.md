@@ -50,7 +50,7 @@ SKILL=<portolan-thumbnails skill dir> PORT=<chiitiler port> tools/thumbnails.sh
 .venv/bin/python tools/build_visuals.py --file-meta-only
 .venv/bin/python tools/make_icon.py
 .venv/bin/python tools/build_docs.py
-python3 tests/run_all.py
+.venv/bin/python tests/run_all.py
 .venv/bin/python tools/publish.py --confirm
 .venv/bin/python tools/sync.py init --confirm  # publish the baseline only now, after the catalog
 ```

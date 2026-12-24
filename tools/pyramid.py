@@ -30,6 +30,7 @@ Usage: pyramid.py STORE.zarr [STORE.zarr ...]
 """
 import json
 import pathlib
+import shutil
 import sys
 import warnings
 
@@ -180,7 +181,7 @@ def repair(path):
     """Bring a store pyramided by an earlier version of this tool up to date: each ortho level's
     spatial_ref GeoTransform at that level's pixel size, and the level copies of
     good_wavelengths with the root's long_name. Returns True when it changed anything."""
-    root = zarr.open_group(str(path), mode="r+")
+    root = zarr.open_group(str(path), mode="r+", use_consolidated=False)
     layout = root.attrs["multiscales"]["layout"]
     changed = False
     gw = root["good_wavelengths"].attrs.get("long_name") if "good_wavelengths" in root else None
@@ -198,6 +199,24 @@ def repair(path):
     if changed:
         zarr.consolidate_metadata(str(path))
     return changed
+
+
+def unpyramid(path):
+    """Undo add_pyramid on a local store: drop the level groups and restore the root
+    attributes, so the pyramid can be built and checked again from scratch."""
+    root = zarr.open_group(str(path), mode="r+", use_consolidated=False)
+    for name in [n for n, _ in root.groups() if n.startswith("overview_")]:
+        shutil.rmtree(pathlib.Path(path) / name)
+    attrs = dict(root.attrs)
+    ms = attrs.pop("multiscales", None)
+    if ms:
+        first = ms["layout"][0]
+        attrs["spatial:shape"] = first["spatial:shape"]
+        if "spatial:transform" in first:
+            attrs["spatial:transform"] = first["spatial:transform"]
+        attrs["zarr_conventions"] = [c for c in attrs["zarr_conventions"] if c["name"] != "multiscales"]
+        root.attrs.put(attrs)
+    zarr.consolidate_metadata(str(path))
 
 
 def block_sums_counts(s, c, f):
