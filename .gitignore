@@ -46,7 +46,6 @@ catalog/*/[0-9]*_*/
 # roborev snapshots
 /.roborev/
 
-# Grader working files; the reports themselves are tracked.
-grades/*/*
-!grades/*/report.json
-!grades/*/report.md
+# Grader copies of the catalog's images; the reports, facts and doc snapshots are tracked.
+grades/*/thumbnails/
+grades/*/icon.png
