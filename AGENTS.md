@@ -41,13 +41,15 @@ uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python tools/convert_all.py          # HDF5 to Zarr in $TANAGER_SCRATCH, about 2.5 h
 .venv/bin/python tools/checksum_upstream.py    # size and sha256 of every Planet asset
 .venv/bin/python tools/upload_zarr.py --confirm --manifests
-.venv/bin/python tools/sync.py init --confirm  # baseline for the scheduled sync; sets each collection's `updated`
+.venv/bin/python tools/sync.py init            # baseline for the scheduled sync; sets each collection's `updated`
 .venv/bin/python tools/build_catalog.py
 .venv/bin/python tools/build_visuals.py        # about 3 minutes per collection for the overview
 SKILL=<portolan-thumbnails skill dir> PORT=<chiitiler port> tools/thumbnails.sh
 .venv/bin/python tools/build_visuals.py --file-meta-only
 .venv/bin/python tools/build_docs.py
 python3 tests/run_all.py
+.venv/bin/python tools/publish.py --confirm
+.venv/bin/python tools/sync.py init --confirm  # publish the baseline only now, after the catalog
 ```
 
 `tools/patch_store_attrs.py` rewrote two metadata attributes in the stores converted before the converter was fixed. A fresh conversion does not need it.
@@ -56,7 +58,7 @@ Run the conversion under a memory limit: one surface reflectance file needs abou
 
 ## Sync
 
-`.github/workflows/sync.yml` runs `tools/sync.py` daily: it probes Planet's ETags, converts new HDF5 files on the runner, rebuilds only the due collections, publishes, and commits the tracked metadata to `main` as `chore(sync): ...`. Its state is `data/sync_state.json` in the bucket. After a manual full rebuild, run `tools/sync.py init --confirm` before `tools/build_catalog.py`, as in the rebuild above, so the next scheduled run starts from the rebuilt catalog. README.md, "How this mirror stays current", describes every step. Sync commits are made by the workflow; review them with `roborev review <sha>` like any other commit.
+`.github/workflows/sync.yml` runs `tools/sync.py` daily: it probes Planet's ETags, converts new HDF5 files on the runner, rebuilds only the due collections, publishes, and commits the tracked metadata to `main` as `chore(sync): ...`. Its state is `data/sync_state.json` in the bucket. In a manual full rebuild, run `tools/sync.py init` before `tools/build_catalog.py` and `tools/sync.py init --confirm` after publishing, as above, so the next scheduled run starts from the rebuilt catalog. README.md, "How this mirror stays current", describes every step. Sync commits are made by the workflow; review them with `roborev review <sha>` like any other commit.
 
 ## Publishing
 

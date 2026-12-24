@@ -28,6 +28,8 @@ if not children:
     errors.append("the root catalog links no collections")
 for missing in sorted(listed - linked):
     errors.append(f"{missing} is configured but the root catalog does not link it")
+for orphan in sorted({p.parent.name for p in CAT.glob("*/collection.json")} - linked):
+    errors.append(f"{orphan}/collection.json is on disk but the root catalog does not link it")
 for extra in sorted(linked - listed):
     errors.append(f"the root catalog links {extra}, which tools/catalog_config.yaml does not list")
 for child in children:

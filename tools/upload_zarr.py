@@ -113,7 +113,7 @@ def publish_manifests(cfg, bucket, prefix):
             for line in r.read().decode().splitlines():
                 latest[json.loads(line)["rel"]] = line
     except urllib.error.HTTPError as e:
-        if e.code not in (403, 404):
+        if e.code != 404:  # only a manifest that does not exist yet may be started afresh
             raise
     for line in MANIFEST.read_text().splitlines():
         rel = json.loads(line)["rel"]
@@ -122,8 +122,19 @@ def publish_manifests(cfg, bucket, prefix):
     rows = list(latest.values())
     if not rows:
         raise SystemExit("no uploaded store to list: not publishing an empty manifest")
+    # Checksums merge the same way: the bucket's rows, then this checkout's.
+    sums = {}
+    try:
+        with urllib.request.urlopen(f"{cfg['public_base']}/data/upstream_checksums.jsonl", timeout=120) as r:
+            for line in r.read().decode().splitlines():
+                sums[json.loads(line)["href"]] = line
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+    for line in (ROOT / "work" / "upstream_checksums.jsonl").read_text().splitlines():
+        sums[json.loads(line)["href"]] = line
     body = {"zarr_manifest.jsonl": "\n".join(rows) + "\n",
-            "upstream_checksums.jsonl": (ROOT / "work" / "upstream_checksums.jsonl").read_text()}
+            "upstream_checksums.jsonl": "\n".join(sums.values()) + "\n"}
     c = s3_client(aws_session(cfg), cfg)
     for name, text in body.items():
         c.put_object(Bucket=bucket, Key=f"{prefix}/data/{name}".lstrip("/"), Body=text.encode(),

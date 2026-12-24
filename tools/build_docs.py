@@ -232,7 +232,7 @@ def collection_readme(cid, col, items, cols, pid):
 
 {plain(col['description'].split('. This collection mirrors')[0])}. This collection mirrors Planet's [{cc['title']}]({CFG['upstream_browser']}{pid}/collection.json) collection from its open [Tanager Core Imagery]({CFG['upstream_browser']}catalog.json) release. {theme}
 
-It holds {len(items)} scenes acquired from {min(i['properties']['datetime'] for i in items)[:10]} to {max(i['properties']['datetime'] for i in items)[:10]}. {shared} Their Zarr stores, {len(z)} of them and {gb(sum(z.values()))} in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: {', '.join(f'{n} {m.replace("_", " ")}' for m, n in modes.most_common())}.
+It holds {len(items)} scenes acquired from {min(i['properties']['datetime'] for i in items)[:10]} to {max(i['properties']['datetime'] for i in items)[:10]}. {shared} Their Zarr stores, {len(z)} of them and {gb(sum(z.values()))} in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: {', '.join(f'{n} {plain(m.replace("_", " "))}' for m, n in modes.most_common())}.
 
 ## Scenes
 
