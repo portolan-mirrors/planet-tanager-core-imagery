@@ -149,8 +149,8 @@ def main():
         # The bucket's rows too: a newer revision published from another checkout wins.
         from upload_zarr import fetch_public
         bucket = latest(fetch_public(load_config(), "zarr_manifest.jsonl"), "rel")
-        for rel, b in bucket.items():  # finished in the bucket by another checkout: take its row
-            if rel in rows and b.get("levels") and not rows[rel].get("levels"):
+        for rel, b in bucket.items():  # finished or revised in the bucket since: take its row
+            if rel in rows and ((b.get("levels") and not rows[rel].get("levels")) or stamp(b) > stamp(rows[rel])):
                 rows[rel] = b
         missing = sorted(rel for rel, r in rows.items() if rel not in done and not r.get("levels"))
         if missing:

@@ -190,7 +190,7 @@ def collect_uploads(config: dict[str, str], root: Path = ROOT) -> list[Upload]:
 
 def missing_children(base: Path) -> list[str]:
     """Item and child links of the catalog and collection documents whose targets are not in
-    the published directory: publishing them would link files that may not exist."""
+    the published directory, as (document, target path relative to the directory)."""
     import json
     out = []
     for doc in sorted(base.rglob("*.json")):
@@ -203,8 +203,9 @@ def missing_children(base: Path) -> list[str]:
         for link in links:
             href = link.get("href", "")
             if link.get("rel") in ("item", "child") and "://" not in href:
-                if not (doc.parent / href).resolve().is_file():
-                    out.append(f"{doc.relative_to(base)} -> {href}")
+                target = (doc.parent / href).resolve()
+                if not target.is_file():
+                    out.append((doc.relative_to(base).as_posix(), target.relative_to(base.resolve()).as_posix()))
     return out
 
 
@@ -367,11 +368,14 @@ def is_item_json(key: str) -> bool:
 
 
 def publish_wave(key: str) -> int:
-    """0 for data files, 1 for item JSON, 2 for the catalog, collection and Markdown documents."""
+    """0 for data files, 1 for item JSON, 2 for collection.json and the Markdown documents,
+    3 for catalog.json, which links the collections."""
     name = key.rsplit("/", 1)[-1]
     if is_item_json(key):
         return 1
-    if name in ("catalog.json", "collection.json") or name.endswith(".md"):
+    if name == "catalog.json":
+        return 3
+    if name == "collection.json" or name.endswith(".md"):
         return 2
     return 0
 
@@ -468,16 +472,20 @@ def main() -> int:
 
     bucket, prefix = split_s3_uri(config["write_prefix"])
     uploads = collect_uploads(config)
-    broken = missing_children(ROOT / config["publish_dir"])
-    if broken:
-        sys.exit(f"{len(broken)} catalog links point at files this checkout does not have, e.g. "
-                 f"{broken[0]}: build the items first (tools/build_catalog.py), then publish")
     if not uploads:
         print(f"nothing under {config['publish_dir']}/ to publish",
               file=sys.stderr)
         return 1
 
     index = {} if args.force else remote_index(bucket, prefix, config)
+    # A link to a file neither here nor already in the bucket would be published broken.
+    # (A fresh checkout has no item JSON; a metadata-only publish is fine while the bucket
+    # holds the items.)
+    broken = [(src, key) for src, key in missing_children(ROOT / config["publish_dir"])
+              if (f"{prefix}/{key}" if prefix else key) not in index]
+    if broken:
+        sys.exit(f"{len(broken)} catalog links point at files neither this checkout nor the bucket has, "
+                 f"e.g. {broken[0][0]} -> {broken[0][1]}: build the items first (tools/build_catalog.py)")
     changed = [u for u in uploads if args.force or not is_unchanged(u, index)]
 
     print(f"publish_dir: {config['publish_dir']}/")
@@ -507,12 +515,12 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 - stop before any upload
         sys.exit(f"cannot build an AWS session: {exc}")
 
-    # Three waves, each only once the one before is complete: the data files (indexes,
+    # Four waves, each only once the one before is complete: the data files (indexes,
     # tiles, images, styles), then the items, then the documents that link them
-    # (collection.json, catalog.json, the READMEs). So a collection never links an item that
+    # (collection.json, the READMEs), then catalog.json, which links the collections. So a collection never links an item that
     # is not there yet, and tools/sync.py can take a published item or collection that
     # matches its records as proof that what it depends on was published with it.
-    waves = [[u for u in changed if publish_wave(u.key) == n] for n in range(3)]
+    waves = [[u for u in changed if publish_wave(u.key) == n] for n in range(4)]
     failed = []
     for n, wave in enumerate(waves):
         if failed:

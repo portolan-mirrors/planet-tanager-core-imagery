@@ -182,7 +182,8 @@ def recorded_since(records, files, since):
     """{(collection, item)} whose files have a conversion, checksum or revision of one made
     after `since`: in a manual rebuild, the items whose files were redone or whose store
     metadata (sizes) changed."""
-    newer = {r["href"] for rows in records for r in rows if max(stamp(r)) > since}
+    # Current rows only: a revision of a store an href no longer uses changes nothing.
+    newer = {h for rows in records for h, r in latest(rows, "href").items() if max(stamp(r)) > since}
     return {k for k, hrefs in files.items() if hrefs & newer}
 
 

@@ -308,8 +308,8 @@ def test_publish_waves():
     check([w("p/fire/items.parquet"), w("p/fire/styles/month.json"), w("p/fire/thumbnail.png")] == [0, 0, 0],
           "waves: data files first")
     check(w("p/fire/20250101_000000_00_4001/20250101_000000_00_4001.json") == 1, "waves: items second")
-    check([w("p/fire/collection.json"), w("p/catalog.json"), w("p/fire/README.md")] == [2, 2, 2],
-          "waves: the documents that link them last")
+    check([w("p/fire/collection.json"), w("p/fire/README.md")] == [2, 2], "waves: the documents that link them")
+    check(w("p/catalog.json") == 3, "waves: the root catalog last")
 
 
 def main():

@@ -141,6 +141,8 @@ def job(row, rel, cid):
     dst = SCRATCH / "zarr" / rel
     dst.parent.mkdir(parents=True, exist_ok=True)
     h5.parent.mkdir(parents=True, exist_ok=True)
+    if dst.exists() or pathlib.Path(str(dst) + ".partial").exists():
+        raise RuntimeError(f"{dst} already exists: not converting into it")
     done = False
     try:
         out = convert_one(row, rel, cid, h5, dst)
