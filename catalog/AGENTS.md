@@ -121,13 +121,13 @@ It prints `240.0 (130, 118)`: at 8x a pixel is 240 m on a side, and the 1040 by 
 
 Cubes are stored with inner chunks of (8 bands, 64, 64) pixels inside shards of 8 bands by the whole image. So:
 
-- one pixel spectrum reads 54 inner chunks, about 3 MB for an ortho SR store;
+- one pixel spectrum reads 54 inner chunks, a few megabytes;
 - one band map reads one shard, every inner chunk of 8 bands;
 - a 64 by 64 pixel window aligned to the 64-pixel grid, across all bands, reads the same 54 inner chunks as one pixel; an unaligned window touches up to four times as many.
 
-Each overview level (below) uses chunks of (1 band, 256, 256) in shards of 8 bands by the whole level, so one band map at 4x reads a few small chunks.
+Each overview level (below) uses chunks of 1 band by up to 256 by 256 pixels (the whole level side where it is smaller) in shards of 8 bands by the whole level, so one band map at 4x reads a few small chunks.
 
-`xr.open_zarr` gives dask chunks of one shard. Pass `chunks={}` and select before `.compute()`. Never `.load()` a whole cube unless you mean to fetch its 1 to 2 GB.
+`xr.open_zarr` gives dask chunks of one shard. Pass `chunks={}` and select before `.compute()`. Never `.load()` a whole cube unless you mean to fetch most of the store, whose size is the asset's `file:size`.
 
 ## Quirks
 

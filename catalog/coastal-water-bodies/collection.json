@@ -190,8 +190,8 @@
       ],
       "title": "stac-geoparquet index of this collection's items",
       "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href.",
-      "file:size": 206175,
-      "file:checksum": "1220c79070e735d17237f7519f94acc9104f5413941a7b50235c4423b937b2c8a70f"
+      "file:size": 206281,
+      "file:checksum": "1220013be06d9ba0489abe9adbfbdb5600292623527b330b67e3176c5341be07059b"
     },
     "overview": {
       "href": "./overview.tif",
@@ -215,8 +215,8 @@
       ],
       "title": "Scenes by Planet cloud cover (%)",
       "description": "Scene footprints coloured by Planet's cloud_percent, in whichever of the bands under 5, 5 to 20 and 20 and over hold scenes.",
-      "file:size": 1512,
-      "file:checksum": "1220a3cc9a0ef41ecfbc5220deee825d217602db15858cc03310f2bbca34ac3c7eab"
+      "file:size": 1679,
+      "file:checksum": "1220e1d6ab2f5b8e327e0c73e4eef7619d2d8b2d561fcbadd6836156fe5b183c9e11"
     },
     "style-mode": {
       "href": "./styles/mode.json",
@@ -226,8 +226,8 @@
       ],
       "title": "Scenes by imaging sensitivity mode",
       "description": "Scene footprints coloured by Planet's collection_mode (imaging sensitivity mode).",
-      "file:size": 1600,
-      "file:checksum": "12203028b4246d75202ef2d6863ab97d7e8aeabaeeba021b5f60deced9f56be02f9c"
+      "file:size": 1724,
+      "file:checksum": "12202f501ae951f09066071365f85da0c4900389749ec5c43eb76b2fb7c1766b89b1"
     },
     "style-month": {
       "href": "./styles/month.json",
@@ -238,8 +238,8 @@
       ],
       "title": "Scenes by acquisition month",
       "description": "Scene footprints, and their centres at small scales, coloured by acquisition month (step legend).",
-      "file:size": 1587,
-      "file:checksum": "122077fe0e301f9afdc4649745adff98ca95ef6125a8d022f1e83fbe38522709bd0f"
+      "file:size": 1727,
+      "file:checksum": "1220817216df2aa33b2d961700b44def7227393d1d5763f61bfdb6132068db3499d3"
     },
     "thumbnail": {
       "href": "./thumbnail.png",

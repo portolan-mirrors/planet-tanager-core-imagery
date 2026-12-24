@@ -1,6 +1,9 @@
 {
   "version": 8,
   "name": "Scenes by Planet cloud cover (%)",
+  "metadata": {
+    "description": "Scene footprints coloured by Planet's cloud_percent, in whichever of the bands under 5, 5 to 20 and 20 and over hold scenes."
+  },
   "sources": {
     "footprints": {
       "type": "vector",

@@ -1,6 +1,9 @@
 {
   "version": 8,
   "name": "Scenes by imaging sensitivity mode",
+  "metadata": {
+    "description": "Scene footprints coloured by Planet's collection_mode (imaging sensitivity mode)."
+  },
   "sources": {
     "footprints": {
       "type": "vector",

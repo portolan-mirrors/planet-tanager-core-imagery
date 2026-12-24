@@ -1,6 +1,9 @@
 {
   "version": 8,
   "name": "Scenes by acquisition month",
+  "metadata": {
+    "description": "Scene footprints, and their centres at small scales, coloured by acquisition month (step legend)."
+  },
   "sources": {
     "footprints": {
       "type": "vector",

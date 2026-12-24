@@ -27,8 +27,10 @@ import xarray as xr
 ds = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20250419_173128_87_4001/20250419_173128_87_4001_ortho_sr.zarr")
 spectrum = ds.surface_reflectance.sel(x=477105, y=6211095, method='nearest').compute()
 nir = ds.surface_reflectance.sel(wavelength=860, method='nearest').compute()
-print(int(spectrum.notnull().sum()), nir.shape)
+print(spectrum.sizes['wavelength'], nir.shape)
 ```
+
+It prints `426 (788, 824)`: the spectrum has one value per band, and the map is the full grid.
 
 ## Watch for
 

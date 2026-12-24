@@ -4,7 +4,7 @@
 
 Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for GHGs and Other Gases applications. This collection mirrors Planet's [GHGs and Other Gases](https://www.planet.com/data/stac/browser/tanager-core-imagery/GHG-plumes/collection.json) collection from its open [Tanager Core Imagery](https://www.planet.com/data/stac/browser/tanager-core-imagery/catalog.json) release. Planet's scene notes in this collection mention methane plumes, a controlled-release plume ("Controlled release plume example"), potential ammonia plumes ("Potential NH3 plume detected") and a carbon dioxide plume ("there is a CO2 plume present in this collect"). Only scenes filed in this collection have Planet's methane quicklook (`ortho_ql_ch4`), plume features (`ql_ch4_json`) and a PlanetScope reference mosaic (`recent_monthly_mosaic`).
 
-It holds 8 scenes acquired from 2024-10-04 to 2025-07-03. Planet also files some of them in other themes: 1 with [Tanager-1 Agriculture](../agriculture/README.md), 1 with [Tanager-1 Urban](../urban/README.md). Their Zarr stores, 30 of them and 36.4 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 5 standard sensitivity, 2 glint, 1 maximum sensitivity.
+It holds 8 scenes acquired from 2024-10-04 to 2025-07-03. Planet describes the places as As-Sa'duni, Khasham Subdistrict, Deir ez-Zor District, Deir ez-Zor Governorate, Syria; Casa Grande, Pinal County, Arizona, United States; Ghazi, Rojhan Tehsil, Rajanpur District, Dera Ghazi Khan Division, Punjab, Pakistan; Kusmunda, Katghora Tahsil, Korba, Chhattisgarh, 495454, India; Purovsky Rayon, Yamalo-Nenets Autonomous Okrug, Ural Federal District, Russia; Brazil Offshore; Kurgancha, Baliqchi District, Andijan Region, 170300, Uzbekistan. Planet also files some of them in other themes: 1 with [Tanager-1 Agriculture](../agriculture/README.md), 1 with [Tanager-1 Urban](../urban/README.md). Their Zarr stores, 30 of them and 36.4 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 5 standard sensitivity, 2 glint, 1 maximum sensitivity.
 
 ## Scenes
 
@@ -27,15 +27,36 @@ Each item has a Zarr v3 store, converted by this mirror, for each HDF5 file Plan
 
 ## Quickstart
 
-The spectrum at the centre pixel of scene `20241004_081921_28_4001`:
+The examples need `pip install 'xarray>=2025.1' 'zarr>=3.1' fsspec aiohttp requests dask`. The spectrum at the centre pixel of scene `20241004_081921_28_4001`:
 
 ```python
 import xarray as xr
 
 ds = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20241004_081921_28_4001/20241004_081921_28_4001_ortho_sr.zarr")
-px = ds.surface_reflectance.sel(x=623295, y=3906405, method="nearest")
-print(px.sizes, float(px.max()))
+px = ds.surface_reflectance.sel(x=623295, y=3906405, method="nearest").compute()
+print(px.sizes["wavelength"], int(px.notnull().sum()) > 0)
 ```
+
+It prints `426 True`: one value per band, and the pixel has data.
+
+A band map of the same scene from its 4x overview level (2x, 4x and 8x levels are in every store; the [catalog agent guide](../AGENTS.md#overviews) describes them):
+
+```python
+import xarray as xr
+
+lv = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20241004_081921_28_4001/20241004_081921_28_4001_ortho_sr.zarr", group="overview_4x")
+band = lv.surface_reflectance.sel(wavelength=860, method="nearest").compute()
+print(band.shape)
+```
+
+It prints `(260, 236)`, a quarter of the 1040 by 943 full-resolution grid on each side.
+
+## Known limitations
+
+- 3 of the 8 scenes have Planet's `quality_category` `test`, which Planet gives an image that misses its sun-altitude, off-nadir or saturation thresholds: `20241004_081921_28_4001`, `20241121_183741_33_4001`, `20250114_062056_92_4001`.
+- Planet published no surface reflectance for `20250226_065447_19_4001`; only the radiance stores exist for it.
+- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the visual mosaic, and each item links Planet's `ortho_visual` COG.
+- The scenes are the ones Planet chose to release for this theme, not a survey of it. See the [catalog README](../README.md#known-limitations) for the limitations every collection shares.
 
 ## License and attribution
 

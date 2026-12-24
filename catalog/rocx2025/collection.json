@@ -189,8 +189,8 @@
       ],
       "title": "stac-geoparquet index of this collection's items",
       "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href.",
-      "file:size": 171403,
-      "file:checksum": "1220cee9619352dd5bf6a566f70f133373842434366d3e6d4b84435fe067bd57de92"
+      "file:size": 171458,
+      "file:checksum": "1220d7e4805c1b4f098325e821c4f229e97d5b6d9da4c0a0cf66c9b5e0f309a7ae31"
     },
     "overview": {
       "href": "./overview.tif",
@@ -214,8 +214,8 @@
       ],
       "title": "Scenes by Planet cloud cover (%)",
       "description": "Scene footprints coloured by Planet's cloud_percent, in whichever of the bands under 5, 5 to 20 and 20 and over hold scenes.",
-      "file:size": 1442,
-      "file:checksum": "122021f5f6047d3e55ba333a52fb10b7d94615982203641ae95353b0e1626726082e"
+      "file:size": 1609,
+      "file:checksum": "1220402dad8b031c41626134356beda20209a33aac06782c738691a48dd97d8ce1de"
     },
     "style-month": {
       "href": "./styles/month.json",
@@ -226,8 +226,8 @@
       ],
       "title": "Scenes by acquisition month",
       "description": "Scene footprints, and their centres at small scales, coloured by acquisition month (step legend).",
-      "file:size": 1587,
-      "file:checksum": "122043d68b4313e1e731f4f7902b581baba4bd6ba9cc27b8d7311382f2b472dcfd5f"
+      "file:size": 1727,
+      "file:checksum": "1220294f7d074086ca51ceeef4cd2f623e87b84b6440fef49f4a87b108b2bf3c4b41"
     },
     "thumbnail": {
       "href": "./thumbnail.png",

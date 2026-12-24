@@ -141,7 +141,7 @@ def levels_text(m):
     shapes = ", ".join(f"`{lv['level']}` {lv['shape'][1]}x{lv['shape'][2]}" for lv in m["levels"])
     return (f"Overview pyramid (zarr-conventions multiscales layout in the root attributes): groups {shapes} "
             f"hold `{m['cube']}` averaged over 2x2, 4x4 and 8x8 pixels with the fill value skipped, in "
-            "(1, 256, 256) chunks for band maps, with `wavelength` and `fwhm` on every level. Open one with "
+            "chunks of one band by up to 256x256 pixels for band maps, with `wavelength` and `fwhm` on every level. Open one with "
             "`xr.open_zarr(href, group=\"overview_4x\")`.")
 
 

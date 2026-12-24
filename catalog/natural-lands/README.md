@@ -4,7 +4,7 @@
 
 Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Natural Lands applications. This collection mirrors Planet's [Natural Lands](https://www.planet.com/data/stac/browser/tanager-core-imagery/natural-lands/collection.json) collection from its open [Tanager Core Imagery](https://www.planet.com/data/stac/browser/tanager-core-imagery/catalog.json) release. 
 
-It holds 72 scenes acquired from 2024-09-25 to 2025-09-29. Planet also files some of them in other themes: 18 with [Tanager-1 Agriculture](../agriculture/README.md), 14 with [Tanager-1 Urban](../urban/README.md), 12 with [Tanager-1 Coastal and Water Bodies](../coastal-water-bodies/README.md), 10 with [Tanager-1 Fire](../fire/README.md), 9 with [Tanager-1 Energy and Mining](../energy-mining/README.md), 2 with [Tanager-1 Snow and Ice](../snow-ice/README.md). Their Zarr stores, 286 of them and 268.3 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 64 standard sensitivity, 8 maximum sensitivity.
+It holds 72 scenes acquired from 2024-09-25 to 2025-09-29. Planet describes the places as Nye County, Nevada, United States; Esmeralda County, Nevada, United States; Northridge, Northridge South Neighborhood Council District, Los Angeles, Los Angeles County, California, 91324, United States; Malibu, Los Angeles County, California, United States; Los Angeles County, California, United States; Unincorporated Santa Monica Mountains, Los Angeles County, California, United States; Primera Sección, Partido de Tigre, Buenos Aires, Argentina; Jelanjska, Stanari Municipality, Republika Srpska, Bosnia and Herzegovina; and 48 more. Planet also files some of them in other themes: 18 with [Tanager-1 Agriculture](../agriculture/README.md), 14 with [Tanager-1 Urban](../urban/README.md), 12 with [Tanager-1 Coastal and Water Bodies](../coastal-water-bodies/README.md), 10 with [Tanager-1 Fire](../fire/README.md), 9 with [Tanager-1 Energy and Mining](../energy-mining/README.md), 2 with [Tanager-1 Snow and Ice](../snow-ice/README.md). Their Zarr stores, 286 of them and 268.3 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 64 standard sensitivity, 8 maximum sensitivity.
 
 ## Scenes
 
@@ -91,15 +91,36 @@ Each item has a Zarr v3 store, converted by this mirror, for each HDF5 file Plan
 
 ## Quickstart
 
-The spectrum at the centre pixel of scene `20240925_185504_87_4001`:
+The examples need `pip install 'xarray>=2025.1' 'zarr>=3.1' fsspec aiohttp requests dask`. The spectrum at the centre pixel of scene `20240925_185504_87_4001`:
 
 ```python
 import xarray as xr
 
 ds = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20240925_185504_87_4001/20240925_185504_87_4001_ortho_sr.zarr")
-px = ds.surface_reflectance.sel(x=486615, y=4158255, method="nearest")
-print(px.sizes, float(px.max()))
+px = ds.surface_reflectance.sel(x=486615, y=4158255, method="nearest").compute()
+print(px.sizes["wavelength"], int(px.notnull().sum()) > 0)
 ```
+
+It prints `426 True`: one value per band, and the pixel has data.
+
+A band map of the same scene from its 4x overview level (2x, 4x and 8x levels are in every store; the [catalog agent guide](../AGENTS.md#overviews) describes them):
+
+```python
+import xarray as xr
+
+lv = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20240925_185504_87_4001/20240925_185504_87_4001_ortho_sr.zarr", group="overview_4x")
+band = lv.surface_reflectance.sel(wavelength=860, method="nearest").compute()
+print(band.shape)
+```
+
+It prints `(235, 244)`, a quarter of the 938 by 973 full-resolution grid on each side.
+
+## Known limitations
+
+- 8 of the 72 scenes have Planet's `quality_category` `test`, which Planet gives an image that misses its sun-altitude, off-nadir or saturation thresholds: `20240925_185504_87_4001`, `20240925_185509_74_4001`, `20241025_185051_28_4001`, `20241025_185056_92_4001`, `20241215_185902_00_4001`, `20241215_185916_33_4001`, `20250123_185507_64_4001`, `20250123_185518_92_4001`.
+- Planet published no surface reflectance for `20250606_152952_74_4001`; only the radiance stores exist for it.
+- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the visual mosaic, and each item links Planet's `ortho_visual` COG.
+- The scenes are the ones Planet chose to release for this theme, not a survey of it. See the [catalog README](../README.md#known-limitations) for the limitations every collection shares.
 
 ## License and attribution
 

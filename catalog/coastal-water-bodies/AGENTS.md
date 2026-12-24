@@ -27,18 +27,14 @@ import xarray as xr
 ds = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20250223_165546_32_4001/20250223_165546_32_4001_ortho_sr.zarr")
 spectrum = ds.surface_reflectance.sel(x=342255, y=1462785, method='nearest').compute()
 nir = ds.surface_reflectance.sel(wavelength=860, method='nearest').compute()
-print(int(spectrum.notnull().sum()), nir.shape)
+print(spectrum.sizes['wavelength'], nir.shape)
 ```
+
+It prints `426 (655, 785)`: the spectrum has one value per band, and the map is the full grid.
 
 ## Watch for
 
-- Planet's note on `20250704_165204_61_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20250801_165544_61_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20250903_164714_08_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20250919_170233_04_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20251001_165049_07_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20251015_165255_92_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20251029_165455_83_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
+- Planet's note on `20250704_165204_61_4001`, `20250801_165544_61_4001`, `20250903_164714_08_4001`, `20250919_170233_04_4001`, `20251001_165049_07_4001`, `20251015_165255_92_4001`, `20251029_165455_83_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
 
 ## Related collections
 

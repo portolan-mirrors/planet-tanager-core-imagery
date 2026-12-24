@@ -16,6 +16,8 @@ CAT = ROOT / "catalog"
 CFG = yaml.safe_load((ROOT / "tools" / "catalog_config.yaml").read_text())
 PUB = CFG["public_base"]
 TITLE = "Planet Tanager Core Imagery"
+# The store the root quickstart reads.
+QUICK = f"{PUB}/data/20241004_081921_28_4001/20241004_081921_28_4001_ortho_sr.zarr"
 
 
 def browser(url):
@@ -43,6 +45,11 @@ def plain(text):
     """Planet-supplied text, made inert in Markdown: no backticks (so no code block that
     tests/test_queries.py would run), no table-breaking pipes, one line."""
     return " ".join(str(text).replace("`", "'").replace("|", "/").split())
+
+
+def n_bands(za):
+    """Band count of a Zarr asset, from its cube:dimensions wavelength description."""
+    return int(za["cube:dimensions"]["wavelength"]["description"].split()[0])
 
 
 def gb(n):
@@ -151,7 +158,9 @@ The visual RGB, usable data mask and geolocation COGs, the original HDF5 files, 
 
 ## Quickstart
 
-The spectrum of one pixel, read straight from a published store with [xarray](https://xarray.dev/). It fetches about 3 MB of the 1.6 GB store.
+The spectrum of one pixel, read straight from a published store with [xarray](https://xarray.dev/). It fetches a few megabytes of the {gb(allz[QUICK])} store.
+
+The examples need `pip install 'xarray>=2025.1' 'zarr>=3.1' fsspec aiohttp requests dask`, plus `pyproj` and `duckdb` for the [agent guide](AGENTS.md)'s recipes.
 
 ```python
 import xarray as xr
@@ -201,7 +210,7 @@ This catalog is a mirror, not Planet's publication. It is rebuilt from Planet's 
 - {sum(1 for _, items, _p in cols.values() for i in items if i['properties']['quality_category'] == 'test')} of the {n_items} items have `quality_category` `test`. Planet's [TanagerScene page](https://docs.planet.com/data/imagery/tanager/item-types/tanagerscene/) says an image is "test" quality when it fails one of "sun altitude greater than or equal to 10 degrees, off nadir view angle less than 20 degrees, and saturated pixels fewer than 20%".
 - Planet's methane quicklook (`ortho_ql_ch4`) is, in its own asset description, "not quantitative".
 - The basic stores are not on a map grid. Their pixel positions come from the latitude and longitude arrays, so a reader cannot select a pixel by coordinate with `sel` alone. The [agent guide](AGENTS.md) shows how.
-- The Zarr stores follow most of Portolan's draft [Zarr profile](https://github.com/portolan-sdi/portolan-spec/blob/main/specs/incubating/zarr.md), but not all of it. Their full-resolution inner chunks are 64 pixels on a side, below the profile's suggested 256, to keep a pixel spectrum to a 3 MB read; the overview levels use 256. The profile counts the coarsest level's chunks over the spatial extent; with one band per chunk, each 8x level is one or two chunks per band. The profile is incubating and is not part of Portolan conformance yet.
+- The Zarr stores follow most of Portolan's draft [Zarr profile](https://github.com/portolan-sdi/portolan-spec/blob/main/specs/incubating/zarr.md), but not all of it. Their full-resolution inner chunks are 64 pixels on a side, below the profile's suggested 256, to keep a pixel spectrum to a 3 MB read; the overview levels use chunks of 256, or the whole level side where a level is smaller. The profile counts the coarsest level's chunks over the spatial extent; with one band per chunk, each 8x level is one or two chunks per band. The profile is incubating and is not part of Portolan conformance yet.
 - Planet's scene footprints are its own. This mirror did not recompute them from the valid pixels.
 
 ## Contact
@@ -239,6 +248,22 @@ def collection_readme(cid, col, items, cols, pid):
     var = "surface_reflectance" if "ortho_sr_zarr" in first["assets"] else "toa_radiance"
     t = za["proj:transform"]
     ny, nx = za["proj:shape"]
+    test = sorted(i["id"] for i in items if i["properties"]["quality_category"] == "test")
+    no_sr = sorted(i["id"] for i in items if "ortho_sr_zarr" not in i["assets"])
+    limits = []
+    if test:
+        limits.append(f"- {len(test)} of the {len(items)} scenes have Planet's `quality_category` `test`, which Planet gives "
+                      "an image that misses its sun-altitude, off-nadir or saturation thresholds: "
+                      + ", ".join(f"`{x}`" for x in test) + ".")
+    if no_sr:
+        limits.append("- Planet published no surface reflectance for " + ", ".join(f"`{x}`" for x in no_sr)
+                      + "; only the radiance stores exist for " + ("it." if len(no_sr) == 1 else "them."))
+    limits.append("- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the "
+                  "visual mosaic, and each item links Planet's `ortho_visual` COG.")
+    limits.append("- The scenes are the ones Planet chose to release for this theme, not a survey of it. See the "
+                  "[catalog README](../README.md#known-limitations) for the limitations every collection shares.")
+    places = list(dict.fromkeys(plain(i["properties"].get("location_description", "")) for i in
+                                sorted(items, key=lambda i: i["properties"]["datetime"]) if i["properties"].get("location_description")))
     cx, cy = t[2] + t[0] * (nx // 2 + 0.5), t[5] + t[4] * (ny // 2 + 0.5)
     return f"""# {col['title']}
 
@@ -246,7 +271,7 @@ def collection_readme(cid, col, items, cols, pid):
 
 {plain(col['description'].split('. This collection mirrors')[0])}. This collection mirrors Planet's [{cc['title']}]({CFG['upstream_browser']}{pid}/collection.json) collection from its open [Tanager Core Imagery]({CFG['upstream_browser']}catalog.json) release. {theme}
 
-It holds {len(items)} scenes acquired from {min(i['properties']['datetime'] for i in items)[:10]} to {max(i['properties']['datetime'] for i in items)[:10]}. {shared} Their Zarr stores, {len(z)} of them and {gb(sum(z.values()))} in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: {', '.join(f'{n} {plain(m.replace("_", " "))}' for m, n in modes.most_common())}.
+It holds {len(items)} scenes acquired from {min(i['properties']['datetime'] for i in items)[:10]} to {max(i['properties']['datetime'] for i in items)[:10]}. {("Planet describes the places as " + "; ".join(places[:8]) + (f"; and {len(places) - 8} more" if len(places) > 8 else "") + ".") if places else ""} {shared} Their Zarr stores, {len(z)} of them and {gb(sum(z.values()))} in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: {', '.join(f'{n} {plain(m.replace("_", " "))}' for m, n in modes.most_common())}.
 
 ## Scenes
 
@@ -262,15 +287,33 @@ Each item has a Zarr v3 store, converted by this mirror, for each HDF5 file Plan
 
 ## Quickstart
 
-The spectrum at the centre pixel of scene `{first['id']}`:
+The examples need `pip install 'xarray>=2025.1' 'zarr>=3.1' fsspec aiohttp requests dask`. The spectrum at the centre pixel of scene `{first['id']}`:
 
 ```python
 import xarray as xr
 
 ds = xr.open_zarr("{za['href']}")
-px = ds.{var}.sel(x={cx:.0f}, y={cy:.0f}, method="nearest")
-print(px.sizes, float(px.max()))
+px = ds.{var}.sel(x={cx:.0f}, y={cy:.0f}, method="nearest").compute()
+print(px.sizes["wavelength"], int(px.notnull().sum()) > 0)
 ```
+
+It prints `{n_bands(za)} True`: one value per band, and the pixel has data.
+
+A band map of the same scene from its 4x overview level (2x, 4x and 8x levels are in every store; the [catalog agent guide](../AGENTS.md#overviews) describes them):
+
+```python
+import xarray as xr
+
+lv = xr.open_zarr("{za['href']}", group="overview_4x")
+band = lv.{var}.sel(wavelength=860, method="nearest").compute()
+print(band.shape)
+```
+
+It prints `({-(-ny // 4)}, {-(-nx // 4)})`, a quarter of the {ny} by {nx} full-resolution grid on each side.
+
+## Known limitations
+
+{chr(10).join(limits)}
 
 ## License and attribution
 
@@ -322,15 +365,20 @@ def collection_agents(cid, col, items, cols, pid):
               f'ds = xr.open_zarr("{za["href"]}")',
               f"spectrum = ds.{var}.sel(x={cx:.0f}, y={cy:.0f}, method='nearest').compute()",
               f"nir = ds.{var}.sel(wavelength=860, method='nearest').compute()",
-              "print(int(spectrum.notnull().sum()), nir.shape)", "```", ""]
+              "print(spectrum.sizes['wavelength'], nir.shape)", "```", "",
+              f"It prints `{n_bands(za)} ({ny}, {nx})`: the spectrum has one value per band, and the map is the full grid.", ""]
     q = ["## Watch for", ""]
     if test:
         q.append(f"- {len(test)} scene{'s have' if len(test) > 1 else ' has'} `quality_category` `test`: " + ", ".join(f"`{t}`" for t in test) + ".")
     if no_sr:
         q.append("- Planet published no surface reflectance for " + ", ".join(f"`{t}`" for t in no_sr)
                  + (", so these items have" if len(no_sr) > 1 else ", so its item has") + " only the radiance stores.")
+    # One bullet per distinct note, listing the scenes that carry it.
+    by_note = {}
     for iid, note in notes:
-        q.append(f"- Planet's note on `{iid}`: \"{plain(note)}\"")
+        by_note.setdefault(plain(note), []).append(iid)
+    for note, ids in by_note.items():
+        q.append("- Planet's note on " + ", ".join(f"`{i}`" for i in ids) + f": \"{note}\"")
     if len(q) == 2:
         q.append("- Nothing beyond the catalog-wide quirks in the [catalog agent guide](../AGENTS.md#quirks).")
     lines += q + [""]

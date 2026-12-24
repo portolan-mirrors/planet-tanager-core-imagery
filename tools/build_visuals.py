@@ -101,6 +101,7 @@ def style(name, title, color_expr, attribution):
     return {
         "version": 8,
         "name": title,
+        "metadata": {"description": STYLE_TEXT[name]},
         "sources": {"footprints": {"type": "vector", "url": "pmtiles://../footprints.pmtiles",
                                    "minzoom": 0, "maxzoom": 12,
                                    "attribution": attribution}},

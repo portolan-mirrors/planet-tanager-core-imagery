@@ -4,7 +4,7 @@
 
 Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for ROCX 2025 applications. This collection mirrors Planet's [ROCX 2025](https://www.planet.com/data/stac/browser/tanager-core-imagery/ROCX2025/collection.json) collection from its open [Tanager Core Imagery](https://www.planet.com/data/stac/browser/tanager-core-imagery/catalog.json) release. Planet's scene notes say each scene "covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology" ([ROCX 2025](https://www.rit.edu/dirs/ROCX2025)).
 
-It holds 16 scenes acquired from 2025-07-04 to 2025-10-29. Planet also files some of them in other themes: 9 with [Tanager-1 Urban](../urban/README.md), 7 with [Tanager-1 Coastal and Water Bodies](../coastal-water-bodies/README.md). Their Zarr stores, 64 of them and 68.0 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 16 standard sensitivity.
+It holds 16 scenes acquired from 2025-07-04 to 2025-10-29. Planet describes the places as Monroe County, New York, United States; City of Rochester, Monroe County, New York, United States; Town of Rush, Monroe County, New York, 14543, United States; Town of Webster, Monroe County, New York, 14580, United States; Town of Pittsford, Monroe County, New York, 14534, United States; Town of Henrietta, Monroe County, New York, United States. Planet also files some of them in other themes: 9 with [Tanager-1 Urban](../urban/README.md), 7 with [Tanager-1 Coastal and Water Bodies](../coastal-water-bodies/README.md). Their Zarr stores, 64 of them and 68.0 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 16 standard sensitivity.
 
 ## Scenes
 
@@ -35,15 +35,34 @@ Each item has a Zarr v3 store, converted by this mirror, for each HDF5 file Plan
 
 ## Quickstart
 
-The spectrum at the centre pixel of scene `20250704_165204_61_4001`:
+The examples need `pip install 'xarray>=2025.1' 'zarr>=3.1' fsspec aiohttp requests dask`. The spectrum at the centre pixel of scene `20250704_165204_61_4001`:
 
 ```python
 import xarray as xr
 
 ds = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20250704_165204_61_4001/20250704_165204_61_4001_ortho_sr.zarr")
-px = ds.surface_reflectance.sel(x=296265, y=4799115, method="nearest")
-print(px.sizes, float(px.max()))
+px = ds.surface_reflectance.sel(x=296265, y=4799115, method="nearest").compute()
+print(px.sizes["wavelength"], int(px.notnull().sum()) > 0)
 ```
+
+It prints `426 True`: one value per band, and the pixel has data.
+
+A band map of the same scene from its 4x overview level (2x, 4x and 8x levels are in every store; the [catalog agent guide](../AGENTS.md#overviews) describes them):
+
+```python
+import xarray as xr
+
+lv = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20250704_165204_61_4001/20250704_165204_61_4001_ortho_sr.zarr", group="overview_4x")
+band = lv.surface_reflectance.sel(wavelength=860, method="nearest").compute()
+print(band.shape)
+```
+
+It prints `(187, 211)`, a quarter of the 746 by 842 full-resolution grid on each side.
+
+## Known limitations
+
+- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the visual mosaic, and each item links Planet's `ortho_visual` COG.
+- The scenes are the ones Planet chose to release for this theme, not a survey of it. See the [catalog README](../README.md#known-limitations) for the limitations every collection shares.
 
 ## License and attribution
 

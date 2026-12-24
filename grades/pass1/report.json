@@ -1,0 +1,294 @@
+{
+  "schema": "catalog-grader-report/1",
+  "catalog": "/home/ubuntu/planet-tanager-core-imagery/catalog",
+  "repo": "/home/ubuntu/planet-tanager-core-imagery",
+  "grade": "C",
+  "complete": true,
+  "incomplete_reasons": [],
+  "ceiling": {
+    "grade": "none",
+    "reason": "rashid 0.5.2 ran (--no-data): 0 errors, 4 warnings (PTL-CAT-001), 1 info."
+  },
+  "invented_claims": 1,
+  "areas": {
+    "machine-contract": {
+      "grade": "B",
+      "summary": "rashid: 0 errors, 4 PTL-CAT-001 warnings (flat item lists in 4 collections). cube:variables and bands[].statistics are present, and the AGENTS.md variable table explains the masks and fill values."
+    },
+    "honesty": {
+      "grade": "C",
+      "summary": "Of 54 claims checked, all but one are supported: counts, store totals, upstream item counts, quotes and stated query outputs agree. One contradicted size ('1.6 GB store' vs 1.87 GB file:size) and an imprecise overview chunk description."
+    },
+    "documentation": {
+      "grade": "B",
+      "summary": "The root README and AGENTS.md are excellent. The collection READMEs are generated and accurate but open with Planet boilerplate and have no known-limitations section or narrative about what the theme's scenes show."
+    },
+    "access": {
+      "grade": "B",
+      "summary": "All 34 blocks work against published URLs once zarr is installed, and advanced patterns run (multi-collection union_by_name SQL, overview groups). The docs never name zarr, and the collection blocks state no expected output."
+    },
+    "visuals": {
+      "grade": "B",
+      "summary": "4 data-driven styles per collection, default marked, distinct palettes, match labels present in the data, tiles start at full extent. Thumbnails are world locator maps where the data is a small share of the frame; fire is mostly empty; style JSON has no description."
+    },
+    "organization": {
+      "grade": "A",
+      "summary": "Nine collections mirror Planet's nine themes one to one, with short lowercase IDs and descriptive titles. A scene filed in two themes is documented and shares stores. The item-list flatness is covered under machine contract."
+    },
+    "maintenance": {
+      "grade": "A",
+      "summary": "updated is current on every object, via and canonical point at specific Planet pages, there is a contact email and issue tracker, navigation links are complete, the docs are generated, and the daily sync plus weekly doc checks run in CI."
+    },
+    "concision": {
+      "grade": "B",
+      "summary": "The same Planet note is repeated once per scene (16 times in rocx2025), and identical asset, license and provenance paragraphs appear in all 9 READMEs. agents_similarity peaks at 0.885."
+    }
+  },
+  "a_requirements": {
+    "met": true,
+    "requirements": {
+      "git": {
+        "met": true,
+        "evidence": "The repo builds the catalog (tools/build_catalog.py, build_docs.py, build_visuals.py). The vcs and issues links match the git remote (facts.repo.vcs_link_matches_remote = true). No data files are tracked."
+      },
+      "ci": {
+        "met": true,
+        "evidence": "ci.yml runs tests/run_all.py (rashid 0.5.2 and stac-node-validator) on pull_request. docs-check.yml runs tests/test_queries.py, which checks the 'prints `X`' claims, against the published data every Monday. Both facts.repo flags are true."
+      },
+      "logo": {
+        "met": true,
+        "evidence": "The root icon link loads _assets/icon.png (256x256 PNG): a coloured reflectance spectrum on navy, legible at small size."
+      },
+      "registry": {
+        "met": true,
+        "evidence": "Registry submission review (facts.registry.submission = true), so this requirement is waived."
+      }
+    }
+  },
+  "a_plus": {
+    "awarded": false,
+    "requirements": {
+      "rashid-clean": {
+        "met": false,
+        "evidence": "4 PTL-CAT-001 warnings."
+      },
+      "candid": {
+        "met": false,
+        "evidence": "Gaps are stated candidly (beta masks, undocumented good_wavelengths, test-quality criteria, a 'not quantitative' quicklook) and the per-band uncertainty is published as data. There are no suggested uses grounded in named real applications and no named biases with mitigations."
+      },
+      "narrative": {
+        "met": false,
+        "evidence": "The root README describes the world the data shows. The collection READMEs are mostly scene tables and boilerplate."
+      },
+      "experience": {
+        "met": false,
+        "evidence": "The thumbnails fail visual gate question 2 (data is the subject) for 8 of 9 collections. Advanced access patterns do run."
+      }
+    }
+  },
+  "computation": [
+    "Step 1 ceiling: rashid ran with 0 errors, so no ceiling.",
+    "Step 2 areas: machine-contract B, honesty C, documentation B, access B, visuals B, organization A, maintenance A, concision B.",
+    "Step 3 combine: lowest area grade is C. Only 2 of the other 7 areas are A (5 needed), so no raise: C.",
+    "Step 4 honesty cap: 1 invented claim caps the grade at C: C.",
+    "Step 5 ceiling: none: C.",
+    "Step 6 A requirements: the grade is not A, so no change (all four would be met): C.",
+    "Step 7 A+: the grade is not A: C."
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "area": "honesty",
+      "severity": "invented",
+      "kind": "contradicted",
+      "where": {
+        "node": ".",
+        "file": "docs/root/README.md",
+        "line": 26
+      },
+      "quote": "It fetches about 3 MB of the 1.6 GB store.",
+      "fact": null,
+      "evidence": "The store in the quickstart, 20241004_081921_28_4001_ortho_sr.zarr, has file:size 1868749072 bytes (1.87 GB, 1.74 GiB) on the item's ortho_sr_zarr asset, and the bucket manifest agrees (bytes 1868749072). 1.6 GB looks like the size before the overview pyramid was added. The number is hard-coded in the tools/build_docs.py template (line 154), not computed. Uncommitted edits made after the facts were collected change it to '1.9 GB'.",
+      "fix": "Have build_docs.py fill the size in from the quickstart store's file:size, rather than hard-coding '1.9 GB', so it cannot drift again."
+    },
+    {
+      "id": "F2",
+      "area": "machine-contract",
+      "severity": "minor",
+      "kind": "other",
+      "where": {
+        "node": "natural-lands",
+        "file": "natural-lands/collection.json",
+        "line": null
+      },
+      "quote": null,
+      "fact": "/rashid/by_rule/0",
+      "evidence": "rashid 0.5.2 returns 0 errors and 4 PTL-CAT-001 warnings. natural-lands (72), urban (58), agriculture (44) and coastal-water-bodies (43) each link 20 or more items with no subcatalog. These are the only warnings, and they block rashid-clean.",
+      "fix": "Group the items of every collection with 20 or more scenes under subcatalogs (for example by acquisition year or by continent), or get a rule exemption for item-level children of collections indexed by items.parquet."
+    },
+    {
+      "id": "F3",
+      "area": "access",
+      "severity": "minor",
+      "kind": "missing",
+      "where": {
+        "node": ".",
+        "file": "docs/root/README.md",
+        "line": 28
+      },
+      "quote": "import xarray as xr",
+      "fact": "/queries/0",
+      "evidence": "The collector installs packages from a block's imports. Here that is xarray alone, so all 23 Python blocks fail with 'ImportError: The zarr package is required for working with Zarr stores'. No document names zarr, fsspec or aiohttp. A reader with a fresh environment hits the same error. I reran all 23 blocks with xarray, zarr>=3.1, fsspec, aiohttp, requests, dask, pyproj and numpy. All 23 exit 0, and the three stated results match: [0.135 0.241 0.371 0.419 0.368], (260, 236) 120.0 and 240.0 (130, 118). I therefore treat the failures as environment errors that the collector did not classify.",
+      "fix": "Add an install line (pip install 'xarray>=2025.1' 'zarr>=3.1' fsspec aiohttp dask pyproj) above the root and collection quickstarts, and an explicit `import zarr` in each Zarr block so clean-environment runners install it."
+    },
+    {
+      "id": "F4",
+      "area": "access",
+      "severity": "minor",
+      "kind": "missing",
+      "where": {
+        "node": "ghg-plumes",
+        "file": "docs/ghg-plumes/README.md",
+        "line": 37
+      },
+      "quote": "print(px.sizes, float(px.max()))",
+      "fact": "/queries/7",
+      "evidence": "Every collection README quickstart and AGENTS.md recipe prints a result but never says what the result should be. The SQL scene lists also have no stated result. Only the root documents give 'prints `X`' results, which tests/test_queries.py checks. My rerun shows the collection blocks work (for example ghg-plumes prints Frozen({'wavelength': 426}) 0.4476...), but a reader cannot confirm the output and CI cannot catch a regression.",
+      "fix": "Have build_docs.py measure each collection block's output at build time and write 'It prints `...`' after it, so test_queries.py checks it."
+    },
+    {
+      "id": "F5",
+      "area": "visuals",
+      "severity": "minor",
+      "kind": "weak",
+      "where": {
+        "node": "fire",
+        "file": "thumbnails/fire.png",
+        "line": null
+      },
+      "quote": null,
+      "fact": "/nodes/8/thumbnail",
+      "evidence": "I viewed all 9 thumbnails. All are 1024x683 (3:2), show data and use distinct palettes. Seven collections (ghg-plumes, energy-mining, natural-lands, agriculture, coastal-water-bodies, urban, snow-ice) have scenes spread worldwide, so their thumbnails are world locator maps with small dots covering far less than a quarter of the frame, which fails gate question 2. That is inherent to the data, but the docs do not say so. The fire thumbnail spans California to Utah, with two small clusters of overlapping footprints and point markers in a mostly empty frame, which also fails question 2. rocx2025 passes.",
+      "fix": "Frame fire on its southern California cluster (or render only its footprints at that zoom), and for the global collections either accept and note the locator-map framing or use an RGB quicklook from overview.tif or a representative ortho_visual scene."
+    },
+    {
+      "id": "F6",
+      "area": "visuals",
+      "severity": "minor",
+      "kind": "missing",
+      "where": {
+        "node": "ghg-plumes",
+        "file": "ghg-plumes/styles/month.json",
+        "line": null
+      },
+      "quote": null,
+      "fact": "/nodes/1/styles/0/has_description",
+      "evidence": "All 31 style documents have has_description false and metadata null. Their descriptions exist only on the collection's style assets.",
+      "fix": "Have build_visuals.py write each style asset's description into the style JSON's metadata (for example metadata.description), so a browser that loads the style shows it."
+    },
+    {
+      "id": "F7",
+      "area": "documentation",
+      "severity": "minor",
+      "kind": "weak",
+      "where": {
+        "node": "natural-lands",
+        "file": "docs/natural-lands/README.md",
+        "line": 5
+      },
+      "quote": "Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Natural Lands applications.",
+      "fact": null,
+      "evidence": "The root README is strong: narrative, provenance, limitations and quickstarts. The collection READMEs open with Planet's one-line boilerplate (it produces 'for ROCX 2025 applications' in rocx2025) and have no 'Known limitations' section. Their test-quality scenes and missing-SR scenes appear only in AGENTS.md 'Watch for'. Except for ghg-plumes and rocx2025, which quote Planet's notes, nothing says what the theme's scenes show or where they cluster (for example fire = Los Angeles 2025 fires and Utah, rocx2025 = Rochester NY campaign).",
+      "fix": "Generate a 'Known limitations' section in each collection README (test-quality scenes, scenes without SR, scenes shared with other themes) and one sentence on where and what the scenes are, from the location descriptions and Planet notes."
+    },
+    {
+      "id": "F8",
+      "area": "concision",
+      "severity": "minor",
+      "kind": "duplicated",
+      "where": {
+        "node": "rocx2025",
+        "file": "docs/rocx2025/AGENTS.md",
+        "line": 35
+      },
+      "quote": "- Planet's note on `20250704_165204_61_4001`: \"This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025).\"",
+      "fact": "/agents_similarity/0",
+      "evidence": "rocx2025/AGENTS.md repeats the same Planet note 16 times, once per scene, and urban (9) and coastal-water-bodies (7) repeat it too. ghg-plumes repeats the 'Plumes E and F' note for two scenes. The 'Assets of each scene', 'License and attribution' and 'Provenance' paragraphs are identical across all 9 collection READMEs. agents_similarity peaks at 0.885 (energy-mining and fire), just under the 0.9 threshold.",
+      "fix": "In build_docs.py, group identical notes into one bullet that lists their scene ids, and replace the repeated per-collection paragraphs with a one-line link to the root README sections."
+    },
+    {
+      "id": "F9",
+      "area": "honesty",
+      "severity": "minor",
+      "kind": "weak",
+      "where": {
+        "node": ".",
+        "file": "docs/root/AGENTS.md",
+        "line": 128
+      },
+      "quote": "Each overview level (below) uses chunks of (1 band, 256, 256) in shards of 8 bands by the whole level, so one band map at 4x reads a few small chunks.",
+      "fact": null,
+      "evidence": "The published 20241004_081921_28_4001_ortho_sr.zarr has inner chunks [1,256,256] at overview_2x but [1,256,236] at overview_4x and [1,130,118] at overview_8x, clamped to the level size. Uncommitted edits made after collection reword this to 'up to 256 by 256 pixels (the whole level side where it is smaller)', which matches the store.",
+      "fix": "Keep the reworded sentence, and have tests/test_pyramid.py assert the documented chunk rule against a published store."
+    },
+    {
+      "id": "F10",
+      "area": "honesty",
+      "severity": "minor",
+      "kind": "drift-prone",
+      "where": {
+        "node": ".",
+        "file": "docs/root/AGENTS.md",
+        "line": 124
+      },
+      "quote": "- one pixel spectrum reads 54 inner chunks, about 3 MB for an ortho SR store;",
+      "fact": null,
+      "evidence": "The read-cost figures 'about 3 MB' (root README line 26, AGENTS.md line 124), 'its 1 to 2 GB' (AGENTS.md line 130) and 'the 1040 by 943 scene' (AGENTS.md line 118) are typed by hand. The shape matches proj:shape [1040, 943] and 54 = ceil(426/8). I did not measure the 3 MB. tests/test_queries.py checks none of these.",
+      "fix": "Compute these figures in the docs build (or in test_queries.py) from the store metadata and file:size, or rephrase them without numbers."
+    }
+  ],
+  "checked": {
+    "collections_read": [
+      ".",
+      "ghg-plumes",
+      "energy-mining",
+      "natural-lands",
+      "agriculture",
+      "coastal-water-bodies",
+      "urban",
+      "snow-ice",
+      "fire",
+      "rocx2025"
+    ],
+    "claims_checked": 54,
+    "unverified": [
+      {
+        "quote": "It fetches about 3 MB of the 1.6 GB store.",
+        "where": {
+          "node": ".",
+          "file": "docs/root/README.md",
+          "line": 26
+        },
+        "reason": "I did not measure the bytes fetched for one pixel spectrum. A rough estimate from the store size (about 3.3 MB) agrees."
+      },
+      {
+        "quote": "In SR stores the flagged bands fall in two runs.",
+        "where": {
+          "node": ".",
+          "file": "docs/root/AGENTS.md",
+          "line": null
+        },
+        "reason": "I did not read good_wavelengths from every SR store."
+      },
+      {
+        "quote": "Stored surface reflectance values reach below 0 and above 1 in some pixels.",
+        "where": {
+          "node": ".",
+          "file": "docs/root/AGENTS.md",
+          "line": null
+        },
+        "reason": "The 'above 1' part is supported (the snow-ice quickstart pixel max is 1.168). I did not check the 'below 0' part."
+      }
+    ]
+  }
+}

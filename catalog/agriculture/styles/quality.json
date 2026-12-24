@@ -1,6 +1,9 @@
 {
   "version": 8,
   "name": "Scenes by Planet quality category",
+  "metadata": {
+    "description": "Scene footprints coloured by Planet's quality_category (standard or test)."
+  },
   "sources": {
     "footprints": {
       "type": "vector",

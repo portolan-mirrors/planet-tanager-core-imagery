@@ -27,23 +27,17 @@ import xarray as xr
 ds = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20241215_185902_00_4001/20241215_185902_00_4001_ortho_sr.zarr")
 spectrum = ds.surface_reflectance.sel(x=345075, y=3782055, method='nearest').compute()
 nir = ds.surface_reflectance.sel(wavelength=860, method='nearest').compute()
-print(int(spectrum.notnull().sum()), nir.shape)
+print(spectrum.sizes['wavelength'], nir.shape)
 ```
+
+It prints `426 (725, 822)`: the spectrum has one value per band, and the map is the full grid.
 
 ## Watch for
 
 - 3 scenes have `quality_category` `test`: `20241025_185051_28_4001`, `20241025_185056_92_4001`, `20241215_185902_00_4001`.
 - Planet published no surface reflectance for `20250606_152952_74_4001`, so its item has only the radiance stores.
 - Planet's note on `20250703_063928_86_4001`: "Potential NH3 plume detected"
-- Planet's note on `20250704_165208_78_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20250704_165212_93_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20250801_165548_86_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20250801_165553_11_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20250903_164719_92_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20250919_170238_88_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20251001_165054_91_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20251015_165301_89_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
-- Planet's note on `20251029_165501_94_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
+- Planet's note on `20250704_165208_78_4001`, `20250704_165212_93_4001`, `20250801_165548_86_4001`, `20250801_165553_11_4001`, `20250903_164719_92_4001`, `20250919_170238_88_4001`, `20251001_165054_91_4001`, `20251015_165301_89_4001`, `20251029_165501_94_4001`: "This collect covers the area of interest of the 2025 ROCX campaign led by Rochester Institute of Technology (https://www.rit.edu/dirs/ROCX2025)."
 
 ## Related collections
 

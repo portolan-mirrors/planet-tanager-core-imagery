@@ -4,7 +4,7 @@
 
 Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Coastal and Water Bodies applications. This collection mirrors Planet's [Coastal and Water Bodies](https://www.planet.com/data/stac/browser/tanager-core-imagery/coastal-water-bodies/collection.json) collection from its open [Tanager Core Imagery](https://www.planet.com/data/stac/browser/tanager-core-imagery/catalog.json) release. 
 
-It holds 43 scenes acquired from 2025-02-23 to 2025-10-29. Planet also files some of them in other themes: 12 with [Tanager-1 Natural Lands](../natural-lands/README.md), 10 with [Tanager-1 Urban](../urban/README.md), 7 with [Tanager-1 Agriculture](../agriculture/README.md), 7 with [Tanager-1 ROCX 2025](../rocx2025/README.md), 5 with [Tanager-1 Snow and Ice](../snow-ice/README.md), 1 with [Tanager-1 Energy and Mining](../energy-mining/README.md). Their Zarr stores, 172 of them and 160.0 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 39 standard sensitivity, 4 maximum sensitivity.
+It holds 43 scenes acquired from 2025-02-23 to 2025-10-29. Planet describes the places as Usulután, 3401, El Salvador; Puerta Maraven, Parroquia Cardón, Municipio Carirubana, Falcon State, 4154, Venezuela; Kutai Timur, East Kalimantan, Kalimantan, Indonesia; Vagra Taluka, Bharuch, Gujarat, India; Cantón Isabela, Galápagos, Ecuador; Khu phố 22, Phường Hiệp Bình, Thủ Đức, Ho Chi Minh City, Vietnam; Tân Lân, Xã Tân Lân, Tây Ninh Province, Vietnam; Qikiqtaaluk Region, Nunavut, Canada; and 29 more. Planet also files some of them in other themes: 12 with [Tanager-1 Natural Lands](../natural-lands/README.md), 10 with [Tanager-1 Urban](../urban/README.md), 7 with [Tanager-1 Agriculture](../agriculture/README.md), 7 with [Tanager-1 ROCX 2025](../rocx2025/README.md), 5 with [Tanager-1 Snow and Ice](../snow-ice/README.md), 1 with [Tanager-1 Energy and Mining](../energy-mining/README.md). Their Zarr stores, 172 of them and 160.0 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 39 standard sensitivity, 4 maximum sensitivity.
 
 ## Scenes
 
@@ -62,15 +62,34 @@ Each item has a Zarr v3 store, converted by this mirror, for each HDF5 file Plan
 
 ## Quickstart
 
-The spectrum at the centre pixel of scene `20250223_165546_32_4001`:
+The examples need `pip install 'xarray>=2025.1' 'zarr>=3.1' fsspec aiohttp requests dask`. The spectrum at the centre pixel of scene `20250223_165546_32_4001`:
 
 ```python
 import xarray as xr
 
 ds = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20250223_165546_32_4001/20250223_165546_32_4001_ortho_sr.zarr")
-px = ds.surface_reflectance.sel(x=342255, y=1462785, method="nearest")
-print(px.sizes, float(px.max()))
+px = ds.surface_reflectance.sel(x=342255, y=1462785, method="nearest").compute()
+print(px.sizes["wavelength"], int(px.notnull().sum()) > 0)
 ```
+
+It prints `426 True`: one value per band, and the pixel has data.
+
+A band map of the same scene from its 4x overview level (2x, 4x and 8x levels are in every store; the [catalog agent guide](../AGENTS.md#overviews) describes them):
+
+```python
+import xarray as xr
+
+lv = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20250223_165546_32_4001/20250223_165546_32_4001_ortho_sr.zarr", group="overview_4x")
+band = lv.surface_reflectance.sel(wavelength=860, method="nearest").compute()
+print(band.shape)
+```
+
+It prints `(164, 197)`, a quarter of the 655 by 785 full-resolution grid on each side.
+
+## Known limitations
+
+- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the visual mosaic, and each item links Planet's `ortho_visual` COG.
+- The scenes are the ones Planet chose to release for this theme, not a survey of it. See the [catalog README](../README.md#known-limitations) for the limitations every collection shares.
 
 ## License and attribution
 

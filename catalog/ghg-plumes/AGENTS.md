@@ -27,18 +27,19 @@ import xarray as xr
 ds = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20241004_081921_28_4001/20241004_081921_28_4001_ortho_sr.zarr")
 spectrum = ds.surface_reflectance.sel(x=623295, y=3906405, method='nearest').compute()
 nir = ds.surface_reflectance.sel(wavelength=860, method='nearest').compute()
-print(int(spectrum.notnull().sum()), nir.shape)
+print(spectrum.sizes['wavelength'], nir.shape)
 ```
+
+It prints `426 (1040, 943)`: the spectrum has one value per band, and the map is the full grid.
 
 ## Watch for
 
 - 3 scenes have `quality_category` `test`: `20241004_081921_28_4001`, `20241121_183741_33_4001`, `20250114_062056_92_4001`.
 - Planet published no surface reflectance for `20250226_065447_19_4001`, so its item has only the radiance stores.
-- Planet's note on `20241004_081921_28_4001`: "Plumes E and F represent the combined plume formed by merging sources that share a single emission rate."
+- Planet's note on `20241004_081921_28_4001`, `20250226_065447_19_4001`: "Plumes E and F represent the combined plume formed by merging sources that share a single emission rate."
 - Planet's note on `20241121_183741_33_4001`: "Controlled release plume example. Plume A is a conrolled release."
 - Planet's note on `20250114_062056_92_4001`: "Potential NH3 plume detected in addition to CH4"
 - Planet's note on `20250219_053251_31_4001`: "No methane plumes detected, but there is a CO2 plume present in this collect"
-- Planet's note on `20250226_065447_19_4001`: "Plumes E and F represent the combined plume formed by merging sources that share a single emission rate."
 - Planet's note on `20250703_063928_86_4001`: "Potential NH3 plume detected"
 
 ## Related collections

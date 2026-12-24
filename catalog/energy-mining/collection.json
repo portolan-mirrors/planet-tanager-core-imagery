@@ -191,8 +191,8 @@
       ],
       "title": "stac-geoparquet index of this collection's items",
       "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href.",
-      "file:size": 172294,
-      "file:checksum": "12201396cb49bc640b975ca1577a6622bd7a75798b5b416d970fca1b569d499b8ede"
+      "file:size": 172361,
+      "file:checksum": "1220898bcafed2620232ab5cf24a1cbb61b3e89910bab73f6712754e006e25739c96"
     },
     "overview": {
       "href": "./overview.tif",
@@ -216,8 +216,8 @@
       ],
       "title": "Scenes by Planet cloud cover (%)",
       "description": "Scene footprints coloured by Planet's cloud_percent, in whichever of the bands under 5, 5 to 20 and 20 and over hold scenes.",
-      "file:size": 1447,
-      "file:checksum": "1220ac4e98c8f3dd9279cdf71fd815006c3da0a5766358f43e8aaf9dbcb2eab7a2c9"
+      "file:size": 1614,
+      "file:checksum": "122085aa772e568730dcd36b27d3f541d37a10bd4eb1938fea0f1280dedc6229446e"
     },
     "style-mode": {
       "href": "./styles/mode.json",
@@ -227,8 +227,8 @@
       ],
       "title": "Scenes by imaging sensitivity mode",
       "description": "Scene footprints coloured by Planet's collection_mode (imaging sensitivity mode).",
-      "file:size": 1605,
-      "file:checksum": "1220e5bb4402b7ad99274b477a09e2442784b9645c0d37b12a40ba0e7deeee5479d3"
+      "file:size": 1729,
+      "file:checksum": "1220ee15661dacd08caa993c2e409db859a2958b04e518de8bbe443dd42668d4508e"
     },
     "style-month": {
       "href": "./styles/month.json",
@@ -239,8 +239,8 @@
       ],
       "title": "Scenes by acquisition month",
       "description": "Scene footprints, and their centres at small scales, coloured by acquisition month (step legend).",
-      "file:size": 1592,
-      "file:checksum": "12209d61c96137903e4d5e5ebc62c5a38277d23381dd5d0f84d7fa4218381463a3ed"
+      "file:size": 1732,
+      "file:checksum": "122007d72e9255820c9c0a2d910ee8d734f4c856f05a3f047342276b87ff4cf32b44"
     },
     "style-quality": {
       "href": "./styles/quality.json",
@@ -250,8 +250,8 @@
       ],
       "title": "Scenes by Planet quality category",
       "description": "Scene footprints coloured by Planet's quality_category (standard or test).",
-      "file:size": 1552,
-      "file:checksum": "1220265b4ed5e00b46b73ae506cef463a0b1ef5dabc480fdd0dfb27a8e869d49e45e"
+      "file:size": 1669,
+      "file:checksum": "1220f495bd61209a8f960ce2a29cd150ceff6ab7a796a338c5a9ed4f89f46cbc451c"
     },
     "thumbnail": {
       "href": "./thumbnail.png",

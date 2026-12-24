@@ -4,7 +4,7 @@
 
 Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Snow and Ice applications. This collection mirrors Planet's [Snow and Ice](https://www.planet.com/data/stac/browser/tanager-core-imagery/snow-ice/collection.json) collection from its open [Tanager Core Imagery](https://www.planet.com/data/stac/browser/tanager-core-imagery/catalog.json) release. 
 
-It holds 7 scenes acquired from 2025-04-11 to 2025-06-06. Planet also files some of them in other themes: 5 with [Tanager-1 Coastal and Water Bodies](../coastal-water-bodies/README.md), 2 with [Tanager-1 Natural Lands](../natural-lands/README.md). Their Zarr stores, 28 of them and 25.2 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 7 standard sensitivity.
+It holds 7 scenes acquired from 2025-04-11 to 2025-06-06. Planet describes the places as Qikiqtaaluk Region, Nunavut, Canada; Bilibinsky District, Chukotka Autonomous Okrug, Far Eastern Federal District, Russia; Unorganized Borough, Alaska, United States; Inuvialuit Settlement Region, Inuvik Region, Northwest Territories, Canada; Offshore Greenland; Sirmilik National Park, Qikiqtaaluk Region, Nunavut, Canada. Planet also files some of them in other themes: 5 with [Tanager-1 Coastal and Water Bodies](../coastal-water-bodies/README.md), 2 with [Tanager-1 Natural Lands](../natural-lands/README.md). Their Zarr stores, 28 of them and 25.2 GB in total, live once under `data/`, and an item filed in two themes points at the same stores from both. Imaging modes: 7 standard sensitivity.
 
 ## Scenes
 
@@ -26,15 +26,34 @@ Each item has a Zarr v3 store, converted by this mirror, for each HDF5 file Plan
 
 ## Quickstart
 
-The spectrum at the centre pixel of scene `20250411_163421_16_4001`:
+The examples need `pip install 'xarray>=2025.1' 'zarr>=3.1' fsspec aiohttp requests dask`. The spectrum at the centre pixel of scene `20250411_163421_16_4001`:
 
 ```python
 import xarray as xr
 
 ds = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20250411_163421_16_4001/20250411_163421_16_4001_ortho_sr.zarr")
-px = ds.surface_reflectance.sel(x=590595, y=7360065, method="nearest")
-print(px.sizes, float(px.max()))
+px = ds.surface_reflectance.sel(x=590595, y=7360065, method="nearest").compute()
+print(px.sizes["wavelength"], int(px.notnull().sum()) > 0)
 ```
+
+It prints `426 True`: one value per band, and the pixel has data.
+
+A band map of the same scene from its 4x overview level (2x, 4x and 8x levels are in every store; the [catalog agent guide](../AGENTS.md#overviews) describes them):
+
+```python
+import xarray as xr
+
+lv = xr.open_zarr("https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/20250411_163421_16_4001/20250411_163421_16_4001_ortho_sr.zarr", group="overview_4x")
+band = lv.surface_reflectance.sel(wavelength=860, method="nearest").compute()
+print(band.shape)
+```
+
+It prints `(241, 226)`, a quarter of the 962 by 904 full-resolution grid on each side.
+
+## Known limitations
+
+- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the visual mosaic, and each item links Planet's `ortho_visual` COG.
+- The scenes are the ones Planet chose to release for this theme, not a survey of it. See the [catalog README](../README.md#known-limitations) for the limitations every collection shares.
 
 ## License and attribution
 

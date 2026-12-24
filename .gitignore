@@ -45,3 +45,8 @@ work/
 catalog/*/[0-9]*_*/
 # roborev snapshots
 /.roborev/
+
+# Grader working files; the reports themselves are tracked.
+grades/*/*
+!grades/*/report.json
+!grades/*/report.md
