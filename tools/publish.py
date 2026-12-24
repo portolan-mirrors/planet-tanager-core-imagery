@@ -188,17 +188,19 @@ def collect_uploads(config: dict[str, str], root: Path = ROOT) -> list[Upload]:
     return uploads
 
 
-def public_exists(config: dict[str, str], key: str) -> bool:
-    """Whether the public copy of a published path answers, for when the bucket listing is
-    not available (--force, or no listing permission)."""
+def public_exists(config: dict[str, str], key: str) -> bool | None:
+    """Whether the public copy of a published path exists: True, False on a 404 (or 403,
+    which the bucket returns for a missing key), None when the question went unanswered."""
     import urllib.error
     import urllib.request
     url = f"{config['public_base'].rstrip('/')}/{key}"
     try:
         urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30).close()
         return True
+    except urllib.error.HTTPError as exc:
+        return False if exc.code in (403, 404) else None
     except (urllib.error.URLError, TimeoutError, OSError):
-        return False
+        return None
 
 
 def missing_children(base: Path) -> list[str]:
@@ -494,14 +496,24 @@ def main() -> int:
     # A link to a file neither here nor already in the bucket would be published broken.
     # (A fresh checkout has no item JSON; a metadata-only publish is fine while the bucket
     # holds the items.)
-    broken = [(src, key) for src, key in missing_children(ROOT / config["publish_dir"])
-              if (f"{prefix}/{key}" if prefix else key) not in index and not public_exists(config, key)]
-    if broken:
-        msg = (f"{len(broken)} catalog links point at files neither this checkout nor the bucket has, "
-               f"e.g. {broken[0][0]} -> {broken[0][1]}: build the items first (tools/build_catalog.py)")
-        if args.confirm:
-            sys.exit(msg)
-        print(f"warning: {msg}; --confirm will refuse", file=sys.stderr)
+    # The bucket listing decides; only without one (--force, or no listing permission) is the
+    # public URL asked, and an unanswered request is "unknown", never "missing".
+    absent, unknown = [], []
+    for src, key in missing_children(ROOT / config["publish_dir"]):
+        if index:
+            if (f"{prefix}/{key}" if prefix else key) not in index:
+                absent.append((src, key))
+            continue
+        found = public_exists(config, key)
+        (unknown if found is None else absent if not found else []).append((src, key))
+    for what, rows in (("neither this checkout nor the bucket has", absent),
+                       ("this checkout lacks and that could not be checked in the bucket", unknown)):
+        if rows:
+            msg = (f"{len(rows)} catalog links point at files {what}, e.g. {rows[0][0]} -> {rows[0][1]}: "
+                   "build the items first (tools/build_catalog.py)")
+            if args.confirm:
+                sys.exit(msg)
+            print(f"warning: {msg}; --confirm will refuse", file=sys.stderr)
     changed = [u for u in uploads if args.force or not is_unchanged(u, index)]
 
     print(f"publish_dir: {config['publish_dir']}/")

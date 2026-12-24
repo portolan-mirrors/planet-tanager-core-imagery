@@ -149,10 +149,15 @@ def main():
         # The bucket's rows too: a newer revision published from another checkout wins.
         from upload_zarr import fetch_public
         bucket = latest(fetch_public(load_config(), "zarr_manifest.jsonl"), "rel")
-        for rel, b in bucket.items():  # finished or revised in the bucket since: take its row
-            if rel in rows and ((b.get("levels") and not rows[rel].get("levels")) or (stamp(b) >= stamp(rows[rel]) and b != rows[rel])):
-                # the bucket wins a tie, as in tools/upload_zarr.py's merge
-                rows[rel] = b
+        for rel, b in bucket.items():
+            if rel not in rows or b == rows[rel]:
+                continue
+            if stamp(b) >= stamp(rows[rel]):  # revised in the bucket since (it wins a tie, as
+                rows[rel] = b                 # in tools/upload_zarr.py's merge): take its row
+            elif b.get("levels") and not rows[rel].get("levels"):
+                # A newer local row (an ETag adopted, say) of a store the bucket has finished:
+                # keep the row, with the bucket's pyramid sizes.
+                rows[rel] = {**rows[rel], "levels": b["levels"], "objects": b["objects"], "bytes": b["bytes"]}
         missing = sorted(rel for rel, r in rows.items() if rel not in done and not r.get("levels"))
         if missing:
             raise SystemExit(f"{len(missing)} stores have no pyramid yet, e.g. {missing[0]}")
