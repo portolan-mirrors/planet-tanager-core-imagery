@@ -157,6 +157,12 @@ def publish_manifests(cfg, bucket, prefix):
                   fetch_public(cfg, "upstream_checksums.jsonl"), "href")
     if not rows or not sums:
         raise SystemExit("an empty manifest: not publishing it")
+    # Every store has an overview pyramid since 2026-12-24 and every conversion builds one: a
+    # row without levels is from before, in a stale checkout, and must not replace one.
+    flat = [r["rel"] for r in rows if not r.get("levels")]
+    if flat:
+        raise SystemExit(f"{len(flat)} manifest rows have no overview levels, e.g. {flat[0]}: "
+                         "this checkout's manifest is stale; run tools/sync.py fetch")
     body = {"zarr_manifest.jsonl": "".join(json.dumps(r) + "\n" for r in rows),
             "upstream_checksums.jsonl": "".join(json.dumps(r) + "\n" for r in sums)}
     c = s3_client(aws_session(cfg), cfg)

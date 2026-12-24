@@ -507,8 +507,9 @@ def main() -> int:
             if (f"{prefix}/{key}" if prefix else key) not in listing:
                 absent.append((src, key))
             continue
-        # public_base serves the configured destination only, not one PUBLISH_WRITE_PREFIX chose.
-        found = None if os.environ.get("PUBLISH_WRITE_PREFIX") else public_exists(config, key)
+        # public_base serves the configured destination only, not one the environment chose.
+        moved = os.environ.get("PUBLISH_WRITE_PREFIX") or os.environ.get("PUBLISH_ENDPOINT_URL")
+        found = None if moved else public_exists(config, key)
         (unknown if found is None else absent if not found else []).append((src, key))
     for what, rows in (("neither this checkout nor the bucket has", absent),
                        ("this checkout lacks and that could not be checked in the bucket", unknown)):
