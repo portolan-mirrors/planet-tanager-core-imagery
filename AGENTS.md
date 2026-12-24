@@ -1,74 +1,70 @@
-<!-- ops-sync:begin — synced from portolan-sdi/portolan-ops. Edit there, not here. -->
-# Portolan agent norms
+# AGENTS.md: planet-tanager-core-imagery
 
-All agents MUST read this document before starting work, with no exceptions, ever. (Claude Code does not read `AGENTS.md` but imports this file via a one-line `CLAUDE.md`.) Most of this content is synced downstream from `portolan-ops`. Put repo-specific instructions in `AGENTS.md`, never in `CLAUDE.md`, which the sync overwrites.
+The git-backed Portolan mirror of Planet's open [Tanager Core Imagery](https://www.planet.com/data/stac/tanager-core-imagery/catalog.json). It publishes to `s3://portolan-mirrors/planet-tanager-core-imagery` through the Source Cooperative proxy, and readers use `https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/catalog.json`.
 
-## Ground rules
+Read `catalog/README.md` and `catalog/AGENTS.md` first. They are the published documentation, and they describe the data and the Zarr stores.
 
-Before you start work, read [norms/repos.md](https://github.com/portolan-sdi/portolan-ops/blob/main/norms/repos.md). Also read each norm the task touches: [norms/ci.md](https://github.com/portolan-sdi/portolan-ops/blob/main/norms/ci.md) for a workflow or CI change, [norms/prose.md](https://github.com/portolan-sdi/portolan-ops/blob/main/norms/prose.md) for prose you publish, and [norms/docs.md](https://github.com/portolan-sdi/portolan-ops/blob/main/norms/docs.md) for docs. The [policies](https://github.com/portolan-sdi/portolan-ops/blob/main/policies/) cover contribution, conduct, AI use, and security. Read the policy a task touches. Report a vulnerability as [SECURITY.md](https://github.com/portolan-sdi/portolan-ops/blob/main/policies/SECURITY.md) says.
+## The publish boundary
 
-The [portolan-spec](https://github.com/portolan-sdi/portolan-spec) repo is the absolute ground truth for the Portolan spec. All other tools are downstream of it.
+`catalog/` is the published catalog. Everything in it is published, and nothing outside it ever is. `tools/publish.py` syncs it 1:1 and never deletes. The Zarr stores are not in `catalog/`. `tools/upload_zarr.py` uploads them to `data/` in the same product.
 
-Before documenting any command, flag, or API, verify that it exists.
+## What git tracks and what it does not
 
-Use conventional commits always.
+| Tracked | Generated, ignored by git, published |
+|---|---|
+| `catalog/catalog.json`, `catalog/*/collection.json`, every `README.md` and `AGENTS.md`, `catalog/*/styles/`, thumbnails, the icon | item JSON `catalog/<collection>/<scene>/<scene>.json`, `items.parquet`, `footprints.pmtiles`, `overview.tif` |
 
-All tickets and PRs MUST follow the [templates](https://github.com/portolan-sdi/portolan-ops/blob/main/templates/).
+Item JSON is generated from Planet's STAC and the Zarr manifest, so it never enters git. CI rebuilds it before the gates run (`.github/workflows/ci.yml`). Never commit a Zarr, GeoParquet, PMTiles or COG file.
 
-GitHub applies issue forms only in the web UI. With `gh issue create`, write each form field as a `### <field label>` heading, in the form's order. Include each field the selected form requires. When the form has a Priority field, give one of `P0` to `P3` from the [priority rubric](https://github.com/portolan-sdi/portolan-ops/blob/main/norms/repos.md#priority). Pass the form's type label with `--label`, and pass the body with `--body-file`.
+## Generated files: edit the generator
 
-## Org-wide facts
+Never hand-edit a generated file. Change the generator and rebuild.
 
-The canonical homepage is <https://www.portolan-sdi.org/>.
+| File | Generator |
+|---|---|
+| items and `collection.json` | `tools/build_catalog.py`, with prose in `tools/catalog_config.yaml` |
+| `items.parquet`, `footprints.pmtiles`, `styles/`, `overview.tif` | `tools/build_visuals.py` |
+| `thumbnail.png` | `tools/thumbnails.sh` (portolan-thumbnails skill scripts and chiitiler) |
+| root `catalog.json`, every `README.md`, collection `AGENTS.md` | `tools/build_docs.py` |
+| `catalog/_assets/icon.png` | `tools/make_icon.py` |
 
-Community discussion happens in the [Portolan Google Group](https://groups.google.com/g/portolan) and the [Portolan channel](https://cloudnativegeo.slack.com/archives/C0A1JBH9529) in Cloud-Native Geo Slack. Planning happens in [org-level GitHub projects](https://github.com/orgs/portolan-sdi/projects/1).
+`catalog/AGENTS.md` at the root is hand-written. Every claim in it is quoted from Planet or measured from the published files, and every code block in it runs in `tests/test_queries.py`.
 
-Files between `ops-sync` markers are synced from [portolan-ops](https://github.com/portolan-sdi/portolan-ops). They are overwritten on every sync run. To change one, edit it in portolan-ops.
+## Rebuild
 
-One canonical home per fact. If a value like a color, URL, or policy line exists in portolan-ops, link to it rather than copying it.
-<!-- ops-sync:end -->
+```bash
+uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python tools/crawl_source.py         # Planet's STAC into work/source/
+.venv/bin/python tools/measure_hdf5.py         # HDF5 sizes into work/hdf5_sizes.csv
+.venv/bin/python tools/convert_all.py          # HDF5 to Zarr in $TANAGER_SCRATCH, about 2.5 h
+.venv/bin/python tools/upload_zarr.py --confirm --manifests
+.venv/bin/python tools/checksum_upstream.py    # size and sha256 of every Planet asset
+.venv/bin/python tools/build_catalog.py
+.venv/bin/python tools/build_visuals.py        # about 3 minutes per collection for the overview
+SKILL=<portolan-thumbnails skill dir> PORT=<chiitiler port> tools/thumbnails.sh
+.venv/bin/python tools/build_visuals.py --file-meta-only
+.venv/bin/python tools/build_docs.py
+python3 tests/run_all.py
+```
 
-## This Repository
+Run the conversion under a memory limit: one surface reflectance file needs about 7 GB.
 
-A template for a git-backed Portolan catalog. Repositories created from it
-inherit everything here, so a mistake in this file propagates.
+## Publishing
 
-### The publish boundary
+Publish by hand. The maintainer (nissim@radiant.earth) runs, after each merge to `main`:
 
-`catalog/` is the published catalog. Everything in it is published, and
-nothing outside it ever is. Do not move a file into `catalog/` to make it
-publish, and do not add a path outside `publish_dir` to `tools/publish.py`.
-The boundary is the only thing standing between a scratch file and a public
-bucket, and it holds because it is structural rather than a list of
-exclusions.
+```bash
+.venv/bin/python tools/publish.py            # dry run
+.venv/bin/python tools/publish.py --confirm  # upload; needs Source Cooperative credentials
+```
 
-### Data never enters git
+`catalog.publish.yaml` names the AWS profile `source-coop-proxy`, which has `credential_process = source-coop creds` and `endpoint_url = https://data.source.coop`. Use boto3 from the project `.venv`, not the system boto3. This repository uses `tools/publish.py` and never `portolan push`.
 
-Never commit a GeoParquet, COG, PMTiles, Zarr, or COPC file. If a gate needs
-bytes to check, generate them in CI. Git keeps every version of a binary
-forever and deleting it later reclaims nothing.
+## Checks
 
-### The conformance allow-list
+- `tests/run_all.py`: links, the publish boundary, STAC schemas (stac-node-validator) and Portolan conformance (rashid 0.5.2, `--no-data`). CI runs it on every pull request.
+- `tests/test_queries.py`: runs every documented code block against the published data. `.github/workflows/docs-check.yml` runs it on pull requests that change docs and every Monday, and keeps one issue open while it fails.
 
-`ACCEPTED` in `tests/test_conformance.py` ships empty. Never add an entry
-without a matching row in `docs/conformance.md` giving the rule, where it
-fires, why it is accepted, and the issue tracking its removal.
+## Upstream
 
-### Published agent guides
-
-Every claim in a `catalog/**/AGENTS.md` is either quoted from a source or
-measured from the data. An invented join key or column name produces a
-confident wrong answer that nothing downstream catches.
-
-### The links back to this repository
-
-`catalog/catalog.json` ships a `vcs` link and an `issues` link. Both hrefs are
-setup placeholders, so `tests/test_setup.py` catches a half-edited repository.
-The Portolan spec recommends these two links for a git-backed catalog. See
-[git-backed catalogs](https://github.com/portolan-sdi/portolan-spec/blob/main/specs/best-practices/git-backed-catalogs.md),
-which merged in August 2026.
-
-Keep both hrefs absolute. The repository sits outside the published catalog,
-so a relative href resolves against the public base URL. Each placeholder
-holds a `://`, because `tests/test_links.py` treats an href without one as a
-path and looks for it on disk.
+Planet's STAC is the source of truth for scenes, footprints and properties. Report data problems to Planet.
