@@ -35,6 +35,7 @@ Never hand-edit a generated file. Change the generator and rebuild.
 Needs, besides `requirements.txt`: GDAL (`gdalwarp`, `gdal_translate`), tippecanoe, `gpio` (`pip install geoparquet-io`), `rashid>=0.5.2,<0.6.0`, Node 24.12 or newer with `stac-node-validator@2.0.0`, and for thumbnails the portolan-thumbnails skill and chiitiler.
 
 ```bash
+set -euo pipefail  # each step needs the previous one; a failed gate must stop the publish
 uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python tools/crawl_source.py         # Planet's STAC into work/source/
 .venv/bin/python tools/measure_hdf5.py         # HDF5 sizes into work/hdf5_sizes.csv
@@ -46,6 +47,7 @@ uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python tools/build_visuals.py        # about 3 minutes per collection for the overview
 SKILL=<portolan-thumbnails skill dir> PORT=<chiitiler port> tools/thumbnails.sh
 .venv/bin/python tools/build_visuals.py --file-meta-only
+.venv/bin/python tools/make_icon.py
 .venv/bin/python tools/build_docs.py
 python3 tests/run_all.py
 .venv/bin/python tools/publish.py --confirm

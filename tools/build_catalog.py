@@ -16,6 +16,7 @@ The build is deterministic: the same inputs give byte-identical output.
 import argparse
 import json
 import pathlib
+import re
 import sys
 import urllib.request
 
@@ -195,7 +196,13 @@ DESCRIPTIONS = {
 }
 
 
+SCENE_ID = re.compile(r"^\d{8}_\d{6}_\d{2}_[0-9a-f]{4}$")
+
+
 def build_item(src, cid, manifest, sums):
+    # Scene ids become paths and Markdown; accept only Planet's id pattern.
+    if not SCENE_ID.match(src["id"]):
+        raise SystemExit(f"unexpected scene id {src['id']!r}: check Planet's STAC before syncing it")
     p = src["properties"]
     props = {k: p[k] for k in ITEM_PROPS if k in p}
     assets = {}
