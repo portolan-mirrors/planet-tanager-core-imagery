@@ -24,7 +24,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from upstream import latest, read_jsonl  # noqa: E402
+from upstream import latest, read_jsonl, version_key  # noqa: E402
 CAT = ROOT / "catalog"
 SRC = ROOT / "work" / "source"
 CFG = yaml.safe_load((ROOT / "tools" / "catalog_config.yaml").read_text())
@@ -119,13 +119,16 @@ def cat_id(pid):
     return CFG["collections"][pid].get("id", pid)
 
 
-def load_checksums(url=None):
+def load_checksums(url=None, every=False):
+    """{href: latest checksum row}, or with every {(href, etag): row} for every version."""
     path = ROOT / "work" / "upstream_checksums.jsonl"
     if url:
         with urllib.request.urlopen(url, timeout=120) as r:
             text = r.read().decode()
     else:
         text = path.read_text()
+    if every:
+        return {(r["href"], r.get("etag")): r for r in latest(read_jsonl(text), version_key).values()}
     return latest(read_jsonl(text), "href")
 
 
@@ -375,6 +378,14 @@ def main():
     ap_sums = a.checksums_url
     sums = load_checksums(ap_sums)
     manifest = load_manifest(a.manifest_url)
+    # An HDF5 asset's size and checksum are those of the version its store was converted
+    # from, which may lag the latest checksum while a replacement is being converted.
+    every = load_checksums(ap_sums, every=True)
+    for href, m in manifest.items():
+        v = every.get((href, m.get("source_etag")))
+        if v is None:
+            raise SystemExit(f"{m['rel']}: no checksum of the version it was converted from")
+        sums[href] = v
     total = 0
     for pid in CFG["collections"]:
         cid = cat_id(pid)

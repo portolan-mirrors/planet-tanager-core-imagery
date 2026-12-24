@@ -209,8 +209,10 @@ def publish_manifests(cfg, bucket, prefix):
     # Everything is read and checked before either manifest is written: the merged manifest
     # (its new stores verified at the destination) against the merged checksums. Then the
     # checksums go first, so a store is never listed without the checksum of its source.
-    theirs_sums, _ = read_target(c, bucket, sums_key)
+    # The store manifest first: a store is published only after its checksum, so any store
+    # in this read has its checksum in the later one.
     theirs_man, _ = read_target(c, bucket, man_key)
+    theirs_sums, _ = read_target(c, bucket, sums_key)
     all_sums = merged(sums_local, theirs_sums, version_key)
     rows = merged(mine, theirs_man, "rel")
     if not rows or not all_sums:

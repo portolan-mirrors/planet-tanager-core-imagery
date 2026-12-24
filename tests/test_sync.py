@@ -305,6 +305,13 @@ def test_upload_verify():
           "verify: a wrong size fails")
 
 
+def test_restored_version():
+    heads = {"c.tif": {"etag": "A"}}
+    sums = [{"href": "c.tif", "etag": "A", "checked": "T1"}, {"href": "c.tif", "etag": "B", "checked": "T2"}]
+    check(upstream.out_of_date(heads, [], sums, set()) == ["c.tif"],
+          "out of date: a file restored to an older version is hashed again")
+
+
 def test_conditional_manifest_write():
     class Conflict(Exception):
         response = {"Error": {"Code": "PreconditionFailed"}}
@@ -342,7 +349,7 @@ def test_publish_waves():
 def main():
     for t in (test_retry, test_crawl_get, test_checksum_reads, test_latest_and_merge, test_versioned_rel_and_staleness,
               test_state_transitions, test_upload_verify, test_publish_waves,
-              test_conditional_manifest_write):
+              test_conditional_manifest_write, test_restored_version):
         t()
     for m in FAILS:
         print("FAIL", m)

@@ -119,10 +119,12 @@ def out_of_date(heads, manifest_rows, checksum_rows, hdf5):
     checksum of that version; an HDF5 file (in `hdf5`) also needs a Zarr conversion of it.
     A file with no record at all is out of date too. Each needs converting or hashing."""
     man = latest(manifest_rows, "href")
-    versions = {(r["href"], r.get("etag")) for r in checksum_rows}
+    # The latest checksum, not any: a file changed A -> B -> A has a checksum of A, but the
+    # published records describe B until A is hashed again.
+    sums = latest(checksum_rows, "href")
     out = []
     for href, h in sorted(heads.items()):
-        ok = (href, h["etag"]) in versions
+        ok = href in sums and sums[href].get("etag") == h["etag"]
         if href in hdf5:
             ok = ok and href in man and man[href].get("source_etag") == h["etag"]
         if not ok:
