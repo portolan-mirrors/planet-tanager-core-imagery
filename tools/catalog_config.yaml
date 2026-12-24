@@ -1,0 +1,76 @@
+# Inputs to tools/build_catalog.py that are not in Planet's STAC or the Zarr manifest.
+# Every sentence here must be quoted from a cited source or describe what this mirror did.
+
+slug: planet-tanager-core-imagery
+public_base: https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery
+hosting_page: https://source.coop/portolan-mirrors/planet-tanager-core-imagery
+repo: https://github.com/portolan-mirrors/planet-tanager-core-imagery
+browser: https://browser.portolan-sdi.org/#/external/
+upstream_root: https://www.planet.com/data/stac/tanager-core-imagery/catalog.json
+upstream_browser: https://www.planet.com/data/stac/browser/tanager-core-imagery/
+contact_email: nissim@radiant.earth
+# Time of the crawl of Planet's STAC that this build mirrors (PORTO-CORE-057).
+synced: "2026-12-24T16:12:00Z"
+
+# Planet's attribution sentence, verbatim from the description of
+# https://www.planet.com/data/stac/tanager-core-imagery/catalog.json.
+attribution: >-
+  Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC.
+  All Rights Reserved
+# The same description: "preface with 'Adapted from...' for any Adapted Material.
+# Where [YEAR] means the year in which the data was captured by the Tanager satellite".
+attribution_rule: >-
+  Use the following attribution for any redistribution of the Licensed Materials,
+  "Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC.
+  All Rights Reserved", and preface with "Adapted from..." for any Adapted Material.
+  Where [YEAR] means the year in which the data was captured by the Tanager satellite,
+  as indicated for each data collection.
+
+producer:
+  name: Planet Labs PBC
+  roles: [producer, licensor, processor]
+  url: https://www.planet.com
+  description: Builds and operates the Tanager-1 imaging spectrometer and produced every product in this catalog.
+host:
+  name: Portolan Mirrors
+  roles: [host]
+  url: https://source.coop/portolan-mirrors/planet-tanager-core-imagery
+  email: nissim@radiant.earth
+  description: Mirrors Planet's Tanager open data, converts the HDF5 cubes to Zarr v3 and hosts the Zarr stores and metadata on Source Cooperative.
+
+# One entry per Planet collection, keyed by Planet's id, in the order Planet's catalog
+# lists them. `id` overrides the id here when Planet's is not lowercase (PTL-COL-003).
+# `theme` is optional prose quoted from Planet's scene notes. The generator adds the
+# place list, dates and counts from the items themselves.
+collections:
+  GHG-plumes:
+    id: ghg-plumes
+    title: GHGs and Other Gases
+    theme: >-
+      Planet's scene notes in this collection mention methane plumes, a controlled-release
+      plume ("Controlled release plume example"), potential ammonia plumes ("Potential NH3
+      plume detected") and a carbon dioxide plume ("there is a CO2 plume present in this
+      collect"). Only scenes filed in this collection have Planet's methane quicklook
+      (`ortho_ql_ch4`), plume features (`ql_ch4_json`) and a PlanetScope reference mosaic
+      (`recent_monthly_mosaic`).
+  energy-mining:
+    title: Energy and Mining
+  natural-lands:
+    title: Natural Lands
+  agriculture:
+    title: Agriculture
+  coastal-water-bodies:
+    title: Coastal and Water Bodies
+  urban:
+    title: Urban
+  snow-ice:
+    title: Snow and Ice
+  fire:
+    title: Fire
+  ROCX2025:
+    id: rocx2025
+    title: ROCX 2025
+    theme: >-
+      Planet's scene notes say each scene "covers the area of interest of the 2025 ROCX
+      campaign led by Rochester Institute of Technology"
+      ([ROCX 2025](https://www.rit.edu/dirs/ROCX2025)).

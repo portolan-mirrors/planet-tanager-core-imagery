@@ -1,0 +1,57 @@
+name: Documented queries
+
+# Runs every python and sql block in catalog/**/*.md against the published
+# data (tests/test_queries.py), and checks each result the prose states.
+# A scheduled failure opens or updates one issue; a later pass closes it.
+
+on:
+  pull_request:
+    paths:
+      - "catalog/**/*.md"
+      - "tests/test_queries.py"
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  queries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+
+      - name: Install the readers
+        run: python -m pip install 'xarray>=2025.1' 'zarr>=3.1' dask fsspec aiohttp requests pyproj numpy duckdb
+
+      - name: Run the documented queries
+        run: python tests/test_queries.py
+
+  report:
+    needs: queries
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.queries.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Documented queries fail against the published data"
+          num=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ "$RESULT" = "success" ]; then
+            [ -z "$num" ] || gh issue close "$num" -R "$GITHUB_REPOSITORY" --comment "Passing again: $RUN_URL"
+          elif [ -z "$num" ]; then
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "The scheduled run of tests/test_queries.py failed: $RUN_URL"
+          else
+            gh issue comment "$num" -R "$GITHUB_REPOSITORY" --body "Still failing: $RUN_URL"
+          fi

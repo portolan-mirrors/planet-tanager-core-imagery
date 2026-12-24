@@ -1,0 +1,329 @@
+"""Write the root catalog.json and every README.md from the generated collections and items.
+
+Run after tools/build_catalog.py. The root AGENTS.md is hand-written; the collection AGENTS.md files are generated here.
+Counts, dates and sizes in the READMEs come from the generated STAC, so they cannot drift
+from it. The build is deterministic.
+"""
+import collections
+import json
+import pathlib
+import sys
+
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CAT = ROOT / "catalog"
+CFG = yaml.safe_load((ROOT / "tools" / "catalog_config.yaml").read_text())
+PUB = CFG["public_base"]
+TITLE = "Planet Tanager Core Imagery"
+
+
+def browser(url):
+    return CFG["browser"] + url.split("://", 1)[1]
+
+
+def nav(json_url):
+    return (f"[Open in data browser]({browser(json_url)}) · [Source repository]({CFG['repo']}) · "
+            f"[Report a problem]({CFG['repo']}/issues) · [Hosting repository]({CFG['hosting_page']})")
+
+
+def load():
+    cols = {}
+    for pid, cc in CFG["collections"].items():
+        cid = cc.get("id", pid)
+        if not (CAT / cid / "collection.json").exists():
+            print(f"warning: {cid} has not been built", file=sys.stderr)
+            continue
+        col = json.loads((CAT / cid / "collection.json").read_text())
+        items = [json.loads((CAT / cid / link["href"]).read_text()) for link in col["links"] if link["rel"] == "item"]
+        cols[cid] = (col, items, pid)
+    return cols
+
+
+def gb(n):
+    return f"{n / 1e9:,.1f} GB"
+
+
+def zarr_bytes(items):
+    seen = {}
+    for it in items:
+        for a in it["assets"].values():
+            if a["type"].startswith("application/vnd.zarr"):
+                seen[a["href"]] = a["file:size"]
+    return seen
+
+
+ATTRIB = (
+    "Planet publishes this data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). "
+    "The description of Planet's [Tanager Core Imagery catalog]"
+    "(https://www.planet.com/data/stac/tanager-core-imagery/catalog.json) sets the attribution:\n\n"
+    "> {rule}\n\n"
+    "So a reuser of the Zarr stores in this mirror, which are adapted material, writes for a 2025 scene: "
+    "\"Adapted from Tanager STAC Data, available at www.planet.com/data/stac © 2025 Planet Labs PBC. "
+    "All Rights Reserved\". The year is the first four digits of the scene id."
+)
+
+ROOT_DESC = (
+    "A mirror of Planet's open Tanager Core Imagery: hyperspectral scenes from the Tanager-1 imaging "
+    "spectrometer, about 426 bands from 380 to 2500 nm at 30 m, grouped in Planet's nine theme collections. "
+    "Each scene's radiance and surface reflectance HDF5 cubes are converted to Zarr v3 with wavelength "
+    "coordinates; its visual, usable-data-mask and geolocation COGs are linked in place at Planet's bucket. "
+    "Read the [README](README.md) first and the [AGENTS.md](AGENTS.md) before querying.\n\n"
+    "License: CC BY 4.0. Attribution required: \"" + CFG["attribution"] + "\", where [YEAR] is the year "
+    "of capture; preface it with \"Adapted from\" for the Zarr stores."
+)
+
+
+def root_catalog(cols):
+    links = [
+        {"rel": "self", "href": f"{PUB}/catalog.json", "type": "application/json"},
+        {"rel": "root", "href": "./catalog.json", "type": "application/json", "title": TITLE},
+        {"rel": "icon", "href": "./_assets/icon.png", "type": "image/png", "title": "Tanager spectrum icon"},
+        {"rel": "describedby", "href": "./README.md", "type": "text/markdown", "title": "Catalog README"},
+        {"rel": "agents", "href": "./AGENTS.md", "type": "text/markdown", "title": "Catalog agent guide"},
+        {"rel": "via", "href": CFG["upstream_browser"] + "catalog.json", "type": "text/html",
+         "title": "Planet's Tanager Core Imagery catalog in its STAC browser"},
+        {"rel": "canonical", "href": CFG["upstream_root"], "type": "application/json",
+         "title": "Planet's Tanager Core Imagery STAC catalog"},
+        {"rel": "license", "href": "https://creativecommons.org/licenses/by/4.0/", "type": "text/html", "title": "CC BY 4.0"},
+        {"rel": "alternate", "href": browser(f"{PUB}/catalog.json"), "type": "text/html", "title": "Open in the data browser"},
+        {"rel": "vcs", "href": CFG["repo"], "type": "text/html", "title": "Source repository"},
+        {"rel": "issues", "href": CFG["repo"] + "/issues", "type": "text/html", "title": "Report a problem"},
+        {"rel": "about", "href": CFG["hosting_page"], "type": "text/html", "title": "Hosting page on Source Cooperative"},
+    ]
+    for cid, (col, items, pid) in cols.items():
+        links.append({"rel": "child", "href": f"./{cid}/collection.json", "type": "application/json", "title": col["title"]})
+    return {
+        "type": "Catalog",
+        "stac_version": "1.1.0",
+        "stac_extensions": ["https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json"],
+        "id": CFG["slug"],
+        "title": TITLE,
+        "description": ROOT_DESC,
+        "updated": max(col["updated"] for col, _items, _pid in cols.values()),
+        "links": links,
+    }
+
+
+def root_readme(cols):
+    scenes = {}
+    allz = {}
+    for cid, (col, items, pid) in cols.items():
+        for it in items:
+            scenes.setdefault(it["id"], set()).add(cid)
+        allz.update(zarr_bytes(items))
+    n_items = sum(len(v[1]) for v in cols.values())
+    multi = sum(1 for v in scenes.values() if len(v) > 1)
+    dts = sorted(it["properties"]["datetime"] for _, items, _p in cols.values() for it in items)
+    rows = []
+    for cid, (col, items, pid) in cols.items():
+        d = sorted(i["properties"]["datetime"][:10] for i in items)
+        rows.append(f"| [{col['title']}]({browser(PUB + '/' + cid + '/collection.json')}) | {len(items)} | "
+                    f"{d[0]} to {d[-1]} | [README]({cid}/README.md) · [AGENTS.md]({cid}/AGENTS.md) |")
+    table = "\n".join(rows)
+    return f"""# {TITLE}
+
+{nav(PUB + '/catalog.json')}
+
+Tanager-1 is Planet's imaging spectrometer. Planet's [Tanager documentation](https://docs.planet.com/data/imagery/tanager/) says it captures "approximately 426 Bands with ~5 nm spacing between an approximate range of 380-2500 nm at 30 meters per pixel resolution", and that the first satellite launched in August 2024. Each pixel of a scene holds a full spectrum from the violet to the shortwave infrared, so a reader can tell minerals, crops, water and gas plumes apart by their absorption features rather than by colour alone.
+
+Planet releases a sample of Tanager scenes as open data in its [Tanager Core Imagery STAC catalog]({CFG['upstream_browser']}catalog.json). This catalog mirrors all of it: {len(scenes)} distinct scenes acquired from {dts[0][:10]} to {dts[-1][:10]}, filed in Planet's nine theme collections. {multi} scenes appear in two themes, so the collections hold {n_items} items in total. A scene in two themes points at the same Zarr stores from both.
+
+## What this mirror adds
+
+Planet publishes the spectral cubes as HDF-EOS5 files, which a reader has to download whole. This mirror converts every one of them to a [Zarr v3](https://zarr.dev/) store that clients read in parts over HTTPS: {len(allz)} stores, {gb(sum(allz.values()))} in total. Each scene has four:
+
+| Asset key | Product | Grid |
+|---|---|---|
+| `ortho_sr_zarr` | Surface reflectance with its per-band uncertainty | Orthorectified, UTM, 30 m |
+| `ortho_radiance_zarr` | Top-of-atmosphere radiance | Orthorectified, UTM, 30 m |
+| `basic_sr_zarr` | Surface reflectance with its per-band uncertainty | Unprojected swath with latitude/longitude arrays |
+| `basic_radiance_zarr` | Top-of-atmosphere radiance | Unprojected swath with latitude/longitude arrays |
+
+Values are copied unchanged. The band centre `wavelength` (nm) is the dimension coordinate of each cube, with the band `fwhm` (nm) beside it, so `ds.sel(wavelength=2200, method="nearest")` picks a band. The masks, view and sun angles, path length and (for reflectance) aerosol optical depth and water vapour from the HDF5 file are in the same store. The [agent guide](AGENTS.md) documents the layout, chunking and georeferencing.
+
+The visual RGB, usable data mask and geolocation COGs, the methane quicklooks, the original HDF5 files and the thumbnails stay at Planet's Google Cloud bucket. Every item links them in place, with the HDF5 files under the `source` role.
+
+## Quickstart
+
+The spectrum of one pixel, read straight from a published store with [xarray](https://xarray.dev/). It fetches about 3 MB of the 1.6 GB store.
+
+```python
+import xarray as xr
+
+url = ("{PUB}/data/"
+       "20241004_081921_28_4001/20241004_081921_28_4001_ortho_sr.zarr")
+ds = xr.open_zarr(url)
+spectrum = ds.surface_reflectance.sel(x=622665, y=3907005, method="nearest").compute()
+print(spectrum.sel(wavelength=[450, 550, 860, 1650, 2200], method="nearest").values.round(3))
+```
+
+The point is in UTM zone 37N (EPSG:32637), in the scene near Deir ez-Zor, Syria, in [GHGs and Other Gases](GHG-plumes/README.md). The query prints `[0.135 0.241 0.371 0.419 0.368]`.
+
+## Collections
+
+| Collection | Items | Acquired | Docs |
+|---|---|---|---|
+{table}
+
+## License and attribution
+
+{ATTRIB.format(rule=CFG['attribution_rule'])}
+
+## Provenance
+
+The producer of every product is [Planet Labs PBC](https://www.planet.com). Planet's [Tanager documentation](https://docs.planet.com/data/imagery/tanager/) says the radiance is converted from digital numbers "into physical radiance units (W/(m²_sr_μm))", and that per-pixel surface reflectance "values are calculated using the ISOFIT (v2.9.5) (Imaging Spectrometer Optimal FITting) python package".
+
+This catalog is a mirror, not Planet's publication. It is rebuilt from Planet's STAC: each collection's `updated` field gives the time of its last sync. The [source repository]({CFG['repo']}) holds the scripts: `tools/crawl_source.py` reads Planet's STAC, `tools/convert_all.py` and `tools/convert_zarr.py` download and convert each HDF5 file, `tools/upload_zarr.py` uploads the stores, and `tools/build_catalog.py` and `tools/build_docs.py` write the STAC and these pages. A scheduled job checks Planet's STAC every day and adds new scenes; see [how this mirror stays current]({CFG['repo']}#how-this-mirror-stays-current).
+
+## Known limitations
+
+- Planet labels the usable data masks "(in beta)". Its public docs describe neither the values of `nodata_pixels` nor the cloud and cirrus mask algorithms.
+- {sum(1 for _, items, _p in cols.values() for i in items if i['properties']['quality_category'] == 'test')} of the {n_items} items have `quality_category` `test`. Planet's [TanagerScene page](https://docs.planet.com/data/imagery/tanager/item-types/tanagerscene/) says an image is "test" quality when it fails one of "sun altitude greater than or equal to 10 degrees, off nadir view angle less than 20 degrees, and saturated pixels fewer than 20%".
+- Planet's methane quicklook (`ortho_ql_ch4`) is, in its own asset description, "not quantitative".
+- The basic stores are not on a map grid. Their pixel positions come from the latitude and longitude arrays, so a reader cannot select a pixel by coordinate with `sel` alone. The [agent guide](AGENTS.md) shows how.
+- The Zarr stores follow most of Portolan's draft [Zarr profile](https://github.com/portolan-sdi/portolan-spec/blob/main/specs/incubating/zarr.md), but not all of it. They have no overview pyramid, and their inner chunks are 64 pixels on a side, below the profile's suggested 256, to keep a pixel spectrum to a 3 MB read. The profile is incubating and is not part of Portolan conformance yet.
+- Planet's scene footprints are its own. This mirror did not recompute them from the valid pixels.
+
+## Contact
+
+Questions about this mirror go to [nissim@radiant.earth](mailto:nissim@radiant.earth) or the [issue tracker]({CFG['repo']}/issues). Questions about the data itself go to [Planet](https://www.planet.com/contact-sales/).
+"""
+
+
+def collection_readme(cid, col, items, cols, pid):
+    cc = CFG["collections"][pid]
+    url = f"{PUB}/{cid}/collection.json"
+    others = collections.Counter()
+    for ocid, (_, oitems, _p) in cols.items():
+        if ocid == cid:
+            continue
+        ids = {i["id"] for i in oitems}
+        n = sum(1 for i in items if i["id"] in ids)
+        if n:
+            others[ocid] = n
+    shared = ", ".join(f"{n} with [{cols[o][0]['title']}](../{o}/README.md)" for o, n in others.most_common()) or "none"
+    rows = []
+    for it in sorted(items, key=lambda i: i["properties"]["datetime"]):
+        p = it["properties"]
+        rows.append(f"| `{it['id']}` | {p['datetime'][:10]} | {p.get('location_description', '')} | "
+                    f"{p['quality_category']} | {p['collection_mode'].replace('_', ' ')} | {p['cloud_percent']} |")
+    modes = collections.Counter(i["properties"]["collection_mode"] for i in items)
+    z = zarr_bytes(items)
+    theme = cc.get("theme", "").strip()
+    first = sorted(items, key=lambda i: i["id"])[0]
+    za = first["assets"]["ortho_sr_zarr"]
+    t = za["proj:transform"]
+    ny, nx = za["proj:shape"]
+    cx, cy = t[2] + t[0] * (nx // 2 + 0.5), t[5] + t[4] * (ny // 2 + 0.5)
+    return f"""# {col['title']}
+
+{nav(url)}
+
+{col['description'].split('. This collection mirrors')[0]}. This collection mirrors Planet's [{cc['title']}]({CFG['upstream_browser']}{pid}/collection.json) collection from its open [Tanager Core Imagery]({CFG['upstream_browser']}catalog.json) release. {theme}
+
+It holds {len(items)} scenes acquired from {min(i['properties']['datetime'] for i in items)[:10]} to {max(i['properties']['datetime'] for i in items)[:10]}. Planet also files some of them in other themes: {shared}. Their Zarr stores, {len(z)} of them and {gb(sum(z.values()))} in total, are shared with those collections. Imaging modes: {', '.join(f'{n} {m.replace("_", " ")}' for m, n in modes.most_common())}.
+
+## Scenes
+
+| Scene id | Date | Place (Planet's description) | Quality | Mode | Cloud % |
+|---|---|---|---|---|---|
+{chr(10).join(rows)}
+
+## Assets of each scene
+
+Each item has four Zarr v3 stores converted by this mirror (`ortho_sr_zarr`, `ortho_radiance_zarr`, `basic_sr_zarr`, `basic_radiance_zarr`) and Planet's own files linked in place: the visual RGB COG, the usable data masks, the geolocation array, the thumbnail and the original HDF5 files. The [catalog README](../README.md) describes the stores, and the [agent guide](AGENTS.md) has queries for this collection.
+
+`items.parquet` indexes the items as [stac-geoparquet](https://github.com/stac-utils/stac-geoparquet), and `footprints.pmtiles` draws the scene footprints in the data browser.
+
+## Quickstart
+
+The spectrum at the centre pixel of scene `{first['id']}`:
+
+```python
+import xarray as xr
+
+ds = xr.open_zarr("{za['href']}")
+px = ds.surface_reflectance.sel(x={cx:.0f}, y={cy:.0f}, method="nearest")
+print(px.sizes, float(px.max()))
+```
+
+## License and attribution
+
+CC BY 4.0. Attribution: "{CFG['attribution']}", with [YEAR] the year of capture, prefaced with "Adapted from" for the Zarr stores. See the [catalog README](../README.md#license-and-attribution).
+
+## Provenance
+
+Produced by [Planet Labs PBC](https://www.planet.com), mirrored from Planet's [{cc['title']} STAC collection](https://www.planet.com/data/stac/tanager-core-imagery/{pid}/collection.json). The `updated` field of [collection.json](./collection.json) gives the time of the last sync. The Zarr stores are conversions of Planet's HDF5 files with unchanged values. See the [catalog README](../README.md#provenance) for the scripts.
+"""
+
+
+def collection_agents(cid, col, items, cols, pid):
+    url = f"{PUB}/{cid}/items.parquet"
+    crs = collections.Counter(i["assets"]["ortho_radiance_zarr"]["proj:code"] for i in items)
+    no_sr = sorted(i["id"] for i in items if "ortho_sr_zarr" not in i["assets"])
+    test = sorted(i["id"] for i in items if i["properties"]["quality_category"] == "test")
+    notes = [(i["id"], i["properties"]["notes"]) for i in sorted(items, key=lambda i: i["id"]) if i["properties"].get("notes")]
+    related = []
+    for ocid, (ocol, oitems, _p) in cols.items():
+        if ocid != cid:
+            n = len({i["id"] for i in items} & {i["id"] for i in oitems})
+            if n:
+                related.append(f"[{ocol['title']}](../{ocid}/AGENTS.md) ({n})")
+    pick = sorted(items, key=lambda i: (i["properties"]["cloud_percent"], i["id"]))[0]
+    za = pick["assets"].get("ortho_sr_zarr") or pick["assets"]["ortho_radiance_zarr"]
+    var = "surface_reflectance" if "ortho_sr_zarr" in pick["assets"] else "toa_radiance"
+    t, (ny, nx) = za["proj:transform"], za["proj:shape"]
+    cx, cy = t[2] + t[0] * (nx // 2 + 0.5), t[5] + t[4] * (ny // 2 + 0.5)
+    lines = [f"# AGENTS.md: {col['title']}", "",
+             f"Collection `{cid}`, Planet's `{pid}` theme. The [catalog agent guide](../AGENTS.md) documents the store "
+             "layout, chunking and georeferencing that every collection shares. This file lists what is particular "
+             "to this one. It is generated by `tools/build_docs.py` from the items.", "",
+             "## Scenes", "",
+             "List them, with their stores, from `items.parquet`:", "",
+             "```sql",
+             "SELECT id, datetime, location_description, quality_category,",
+             "       assets.ortho_sr_zarr.href AS ortho_sr",
+             f"FROM read_parquet('{url}')",
+             "ORDER BY datetime;",
+             "```", ""]
+    lines += ["## Projections", "",
+              "Each ortho store is in the UTM zone of its scene. In this collection: "
+              + ", ".join(f"`{c}` ({n} scene{'s' if n > 1 else ''})" for c, n in crs.most_common()) + ".", ""]
+    lines += ["## Recipe", "",
+              f"Scene `{pick['id']}` has the least cloud here ({pick['properties']['cloud_percent']} %). The spectrum at its "
+              "centre pixel, and the band nearest 860 nm as a map:", "",
+              "```python", "import xarray as xr", "",
+              f'ds = xr.open_zarr("{za["href"]}")',
+              f"spectrum = ds.{var}.sel(x={cx:.0f}, y={cy:.0f}, method='nearest').compute()",
+              f"nir = ds.{var}.sel(wavelength=860, method='nearest').compute()",
+              "print(int(spectrum.notnull().sum()), nir.shape)", "```", ""]
+    q = ["## Watch for", ""]
+    if test:
+        q.append(f"- {len(test)} scene{'s have' if len(test) > 1 else ' has'} `quality_category` `test`: " + ", ".join(f"`{t}`" for t in test) + ".")
+    if no_sr:
+        q.append("- Planet published no surface reflectance for " + ", ".join(f"`{t}`" for t in no_sr)
+                 + (", so these items have" if len(no_sr) > 1 else ", so its item has") + " only the radiance stores.")
+    for iid, note in notes:
+        q.append(f"- Planet's note on `{iid}`: \"{note.strip()}\"")
+    if len(q) == 2:
+        q.append("- Nothing beyond the catalog-wide quirks in the [catalog agent guide](../AGENTS.md#quirks).")
+    lines += q + [""]
+    lines += ["## Related collections", "",
+              ("Scenes shared with other themes, by count: " + ", ".join(related) + ". The shared items point at the same stores.")
+              if related else "No scene in this collection is filed in another theme.", ""]
+    return "\n".join(lines)
+
+
+def main():
+    cols = load()
+    (CAT / "catalog.json").write_text(json.dumps(root_catalog(cols), indent=2, ensure_ascii=False) + "\n")
+    (CAT / "README.md").write_text(root_readme(cols))
+    for cid, (col, items, pid) in cols.items():
+        (CAT / cid / "README.md").write_text(collection_readme(cid, col, items, cols, pid))
+        (CAT / cid / "AGENTS.md").write_text(collection_agents(cid, col, items, cols, pid))
+    print("wrote root catalog.json and", 1 + len(cols), "READMEs")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
