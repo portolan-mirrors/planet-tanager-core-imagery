@@ -13,6 +13,8 @@ FROM read_parquet('https://data.source.coop/portolan-mirrors/planet-tanager-core
 ORDER BY datetime;
 ```
 
+It returns `16` rows, one per scene.
+
 ## Projections
 
 Each ortho store is in the UTM zone of its scene. In this collection: `EPSG:32618` (16 scenes).

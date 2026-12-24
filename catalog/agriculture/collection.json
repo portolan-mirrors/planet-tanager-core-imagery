@@ -213,8 +213,8 @@
       ],
       "title": "stac-geoparquet index of this collection's items",
       "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href.",
-      "file:size": 221684,
-      "file:checksum": "122038f8b5904b085ef169ba55eedf62f874d9a99ae55c3ca670ea4766a05d0dfebb"
+      "file:size": 221913,
+      "file:checksum": "1220472c48fde058ae86a50ef2089d83953854b4226a923c246f671cc3667b145c57"
     },
     "overview": {
       "href": "./overview.tif",

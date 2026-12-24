@@ -37,7 +37,7 @@ spectrum = ds.surface_reflectance.sel(x=622665, y=3907005, method="nearest").com
 print(spectrum.sel(wavelength=[450, 550, 860, 1650, 2200], method="nearest").values.round(3))
 ```
 
-The point is in UTM zone 37N (EPSG:32637), in the scene near Deir ez-Zor, Syria, in [GHGs and Other Gases](ghg-plumes/README.md). The query prints `[0.135 0.241 0.371 0.419 0.368]`.
+The point is in UTM zone 37N (EPSG:32637), in the scene near Deir ez-Zor, Syria, in [Tanager-1 GHGs and Other Gases](ghg-plumes/README.md). The query prints `[0.135 0.241 0.371 0.419 0.368]`.
 
 Every store also has an overview pyramid of its main cube, in groups `overview_2x`, `overview_4x` and `overview_8x` (averages over 2x2, 4x4 and 8x8 pixels, fill value skipped, `wavelength` and `fwhm` on every level), declared in the root `multiscales` attribute. A band map from the 4x level:
 

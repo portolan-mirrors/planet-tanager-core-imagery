@@ -16,6 +16,8 @@ data/<scene>/<scene>_<product>.zarr Zarr v3 stores, product = ortho_sr | ortho_r
 
 A scene id such as `20250114_062056_92_4001` is Planet's. It starts with the UTC acquisition date and time. A scene filed in two themes has an item in each collection, and both items point at the same stores (four, or two for a scene without surface reflectance). Join scenes across collections on `id`. No other key joins them.
 
+Take a store's URL from its item's asset `href`; do not build it from the scene id. If Planet replaces an HDF5 file, the mirror converts the new version into `<scene>_<product>.r2.zarr` (then `.r3`, and so on), and the item moves to it. The older store stays published, unchanged, for anyone who cited it.
+
 ## Find scenes with DuckDB
 
 Each collection's `items.parquet` has one row per item. The asset hrefs are struct fields:
@@ -24,10 +26,11 @@ Each collection's `items.parquet` has one row per item. The asset hrefs are stru
 SELECT id, datetime, quality_category, collection_mode, cloud_percent,
        assets.ortho_sr_zarr.href AS ortho_sr
 FROM read_parquet('https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/ghg-plumes/items.parquet')
-ORDER BY datetime;
+ORDER BY datetime
+LIMIT 3;
 ```
 
-It returns `8` rows, one per GHG scene.
+It returns `3` rows, the three earliest GHG scenes. Drop the `LIMIT` for all of them.
 
 The collections carry different asset sets, so pass `union_by_name = true` when you read several at once. This finds the scenes Planet filed in more than one theme:
 
