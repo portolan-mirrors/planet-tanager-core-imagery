@@ -9,11 +9,14 @@ tools/build_catalog.py uses for the canonical and via links.
 Usage: crawl_source.py
 """
 import concurrent.futures as cf
+import http.client
 import json
 import pathlib
 import re
 import shutil
 import sys
+import time
+import urllib.error
 import urllib.request
 from urllib.parse import urljoin
 
@@ -29,9 +32,19 @@ except ImportError:  # without PyYAML, crawl every theme
     LISTED = None
 
 
-def get(url):
-    with urllib.request.urlopen(url, timeout=60) as r:
-        return json.load(r)
+def get(url, tries=5):
+    """Fetch JSON, retrying the truncated or failed reads Planet's bucket sometimes serves."""
+    for n in range(tries):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or n == tries - 1:
+                raise
+        except (http.client.IncompleteRead, urllib.error.URLError, TimeoutError, ConnectionError):
+            if n == tries - 1:
+                raise
+        time.sleep(2 ** n)
 
 
 def main():
