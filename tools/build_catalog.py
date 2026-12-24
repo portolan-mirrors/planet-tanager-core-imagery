@@ -133,26 +133,15 @@ def browser(url):
     return CFG["browser"] + url.split("://", 1)[1]
 
 
-def load_manifest(url=None, sums=None):
-    """{HDF5 href: its current store row}. A file Planet replaced has a row per conversion:
-    the current one is the latest conversion of the version whose checksum is current (so a
-    store and its source checksum always describe one version), else the latest."""
+def load_manifest(url=None):
+    """{HDF5 href: its current store row}: of the rows of a file Planet replaced, one per
+    conversion, the latest."""
     if url:
         with urllib.request.urlopen(url, timeout=120) as r:
             text = r.read().decode()
     else:
         text = (ROOT / "work" / "zarr_manifest.jsonl").read_text()
-    rows = read_jsonl(text)
-    cur = latest(rows, "href")
-    for href, row in cur.items():
-        etag = (sums or {}).get(href, {}).get("etag")
-        if etag and row.get("source_etag") != etag:
-            match = latest([r for r in rows if r["href"] == href and r.get("source_etag") == etag], "href")
-            if href not in match:
-                raise SystemExit(f"{href}: its checksum is of version {etag}, but no store was converted from "
-                                 "that version: let the sync convert it before building")
-            cur[href] = match[href]
-    return cur
+    return latest(read_jsonl(text), "href")
 
 
 def levels_text(m):
@@ -385,7 +374,7 @@ def main():
     a = ap.parse_args()
     ap_sums = a.checksums_url
     sums = load_checksums(ap_sums)
-    manifest = load_manifest(a.manifest_url, sums)
+    manifest = load_manifest(a.manifest_url)
     total = 0
     for pid in CFG["collections"]:
         cid = cat_id(pid)

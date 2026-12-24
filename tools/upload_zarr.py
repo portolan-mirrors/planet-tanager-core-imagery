@@ -21,7 +21,7 @@ import threading
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from publish import aws_session, load_config, s3_client, split_s3_uri  # noqa: E402
-from upstream import latest, read_jsonl, stamp  # noqa: E402
+from upstream import latest, read_jsonl, stamp, version_key  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRATCH = pathlib.Path(os.environ.get("TANAGER_SCRATCH", "/scratch/tanager"))
@@ -159,7 +159,7 @@ def put_merged(client, bucket, key, local_rows, field, check=None, tries=8):
         theirs, etag = read_target(client, bucket, key)
         rows = merged(local_rows, theirs, field)
         if check:
-            check(rows, {r[field] for r in theirs})
+            check(rows, {r[field] for r in theirs})  # (field is "rel" for the store manifest)
         if not rows:
             raise SystemExit(f"an empty {key}: not publishing it")
         cond = {"IfMatch": etag} if etag else {"IfNoneMatch": "*"}
@@ -194,15 +194,15 @@ def publish_manifests(cfg, bucket, prefix):
             raise SystemExit(f"{len(flat)} manifest rows have no overview levels, e.g. {flat[0]}")
     sums_key = f"{prefix}/data/upstream_checksums.jsonl".lstrip("/")
     man_key = f"{prefix}/data/zarr_manifest.jsonl".lstrip("/")
-    sums_local = read_jsonl((ROOT / "work" / "upstream_checksums.jsonl").read_text())
+    # Rows from before checksums carried an ETag are superseded by the adopted ones.
+    sums_local = [r for r in read_jsonl((ROOT / "work" / "upstream_checksums.jsonl").read_text()) if r.get("etag")]
     if not sums_local:
         raise SystemExit("work/upstream_checksums.jsonl is empty: not publishing")
 
     def consistent(rows, sums_rows):
-        # The current store of every file must come from the version its checksum is of.
-        sm = latest(sums_rows, "href")
-        bad = sorted(h for h, r in latest(rows, "href").items()
-                     if h not in sm or sm[h].get("etag") != r.get("source_etag"))
+        # Every store, current or not, must have the checksum of the version it came from.
+        versions = {(r["href"], r.get("etag")) for r in sums_rows}
+        bad = sorted(r["rel"] for r in rows if (r["href"], r.get("source_etag")) not in versions)
         if bad:
             raise SystemExit(f"{len(bad)} stores have no checksum of the version they came from, e.g. {bad[0]}")
 
@@ -211,16 +211,20 @@ def publish_manifests(cfg, bucket, prefix):
     # checksums go first, so a store is never listed without the checksum of its source.
     theirs_sums, _ = read_target(c, bucket, sums_key)
     theirs_man, _ = read_target(c, bucket, man_key)
-    all_sums = merged(sums_local, theirs_sums, "href")
+    all_sums = merged(sums_local, theirs_sums, version_key)
     rows = merged(mine, theirs_man, "rel")
+    if not rows or not all_sums:
+        raise SystemExit("an empty manifest: not publishing it")
     stores_there(rows, {r["rel"] for r in theirs_man})
     consistent(rows, all_sums)
-    published_sums = put_merged(c, bucket, sums_key, sums_local, "href")
+    # Checksums only ever gain versions, so the set written here stays valid for the stores
+    # however other publishers interleave.
+    put_merged(c, bucket, sums_key, sums_local, version_key)
     print("published data/upstream_checksums.jsonl", flush=True)
 
     def check(rows, listed):
         stores_there(rows, listed)
-        consistent(rows, published_sums)
+        consistent(rows, read_target(c, bucket, sums_key)[0])
     put_merged(c, bucket, man_key, mine, "rel", check)
     print("published data/zarr_manifest.jsonl", flush=True)
 

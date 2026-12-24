@@ -92,12 +92,19 @@ def stamp(row):
     return (row.get("converted") or row.get("checked") or "", row.get("revised") or "")
 
 
+def version_key(row):
+    """Key of a checksum row: one per version (href and ETag) of a file. The checksums keep
+    every version, as the stores do, so each store always has the checksum of its source."""
+    return f"{row['href']} {row.get('etag')}"
+
+
 def latest(rows, key):
-    """{row[key]: the current row}. Of rows with the same key, the latest stamp wins; between
-    equal stamps, the later row in the input."""
+    """{key: the current row}, key a field name or a function of the row. Of rows with the
+    same key, the latest stamp wins; between equal stamps, the later row in the input."""
     out = {}
+    get = key if callable(key) else (lambda r: r[key])
     for r in rows:
-        k = r[key]
+        k = get(r)
         if k not in out or stamp(r) >= stamp(out[k]):
             out[k] = r
     return out
@@ -112,10 +119,10 @@ def out_of_date(heads, manifest_rows, checksum_rows, hdf5):
     checksum of that version; an HDF5 file (in `hdf5`) also needs a Zarr conversion of it.
     A file with no record at all is out of date too. Each needs converting or hashing."""
     man = latest(manifest_rows, "href")
-    sums = latest(checksum_rows, "href")
+    versions = {(r["href"], r.get("etag")) for r in checksum_rows}
     out = []
     for href, h in sorted(heads.items()):
-        ok = href in sums and sums[href].get("etag") == h["etag"]
+        ok = (href, h["etag"]) in versions
         if href in hdf5:
             ok = ok and href in man and man[href].get("source_etag") == h["etag"]
         if not ok:
