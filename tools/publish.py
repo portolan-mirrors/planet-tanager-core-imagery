@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -356,9 +357,10 @@ def is_transient(exc) -> bool:
 
 
 def remote_index(
-    bucket: str, prefix: str, config: dict[str, str]
-) -> dict[str, tuple[int, str]]:
-    """Size and ETag for every object under the prefix, or {} when unreadable."""
+    bucket: str, prefix: str, config: dict[str, str], strict: bool = False
+) -> dict[str, tuple[int, str]] | None:
+    """Size and ETag for every object under the prefix, or {} when unreadable (None with
+    strict, so an empty bucket and an unreadable one can be told apart)."""
     try:
         client = s3_client(aws_session(config), config)
         index = {}
@@ -369,11 +371,11 @@ def remote_index(
         return index
     except ImportError:
         print("note: boto3 is not installed; treating every file as changed")
-        return {}
+        return None if strict else {}
     except Exception as exc:  # noqa: BLE001 - any failure means "unknown"
         print(f"note: could not list s3://{bucket}/{prefix} ({exc});")
         print("      treating every file as changed")
-        return {}
+        return None if strict else {}
 
 
 def is_item_json(key: str) -> bool:
@@ -492,7 +494,8 @@ def main() -> int:
               file=sys.stderr)
         return 1
 
-    index = {} if args.force else remote_index(bucket, prefix, config)
+    listing = None if args.force else remote_index(bucket, prefix, config, strict=True)
+    index = listing or {}
     # A link to a file neither here nor already in the bucket would be published broken.
     # (A fresh checkout has no item JSON; a metadata-only publish is fine while the bucket
     # holds the items.)
@@ -500,11 +503,12 @@ def main() -> int:
     # public URL asked, and an unanswered request is "unknown", never "missing".
     absent, unknown = [], []
     for src, key in missing_children(ROOT / config["publish_dir"]):
-        if index:
-            if (f"{prefix}/{key}" if prefix else key) not in index:
+        if listing is not None:
+            if (f"{prefix}/{key}" if prefix else key) not in listing:
                 absent.append((src, key))
             continue
-        found = public_exists(config, key)
+        # public_base serves the configured destination only, not one PUBLISH_WRITE_PREFIX chose.
+        found = None if os.environ.get("PUBLISH_WRITE_PREFIX") else public_exists(config, key)
         (unknown if found is None else absent if not found else []).append((src, key))
     for what, rows in (("neither this checkout nor the bucket has", absent),
                        ("this checkout lacks and that could not be checked in the bucket", unknown)):

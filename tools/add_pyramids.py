@@ -140,6 +140,14 @@ def main():
     p.add_argument("--repair", action="store_true",
                    help="redo the stores already done: metadata repairs from tools/pyramid.py repair()")
     a = p.parse_args()
+    # A one-off migration, finished on 2026-12-24: every store in the bucket has its pyramid,
+    # and the converter builds one for every new store. Once the bucket says so it refuses
+    # to run, so a stale checkout cannot rewrite the finished records.
+    from upload_zarr import fetch_public
+    published = latest(fetch_public(load_config(), "zarr_manifest.jsonl"), "rel")
+    if published and all(r.get("levels") for r in published.values()):
+        print("every published store has its overview pyramid: this migration is complete")
+        return 0
     rows = latest(read_jsonl(MANIFEST.read_text()), "rel")
     done = {}
     if DONE.exists():
@@ -157,7 +165,10 @@ def main():
             elif b.get("levels") and not rows[rel].get("levels"):
                 # A newer local row (an ETag adopted, say) of a store the bucket has finished:
                 # keep the row, with the bucket's pyramid sizes.
-                rows[rel] = {**rows[rel], "levels": b["levels"], "objects": b["objects"], "bytes": b["bytes"]}
+                # Its revision time is the bucket row's, since the sizes are of that revision, so
+                # a completion record newer than it still applies below.
+                rows[rel] = {**rows[rel], "levels": b["levels"], "objects": b["objects"], "bytes": b["bytes"],
+                             "revised": b.get("revised", "")}
         missing = sorted(rel for rel, r in rows.items() if rel not in done and not r.get("levels"))
         if missing:
             raise SystemExit(f"{len(missing)} stores have no pyramid yet, e.g. {missing[0]}")
