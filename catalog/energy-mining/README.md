@@ -30,7 +30,7 @@ It holds 17 scenes acquired from 2024-09-25 to 2025-09-11. Planet describes the 
 
 ## Assets of each scene
 
-Each item has a Zarr v3 store, converted by this mirror, for each HDF5 file Planet published: `ortho_sr_zarr`, `ortho_radiance_zarr`, `basic_sr_zarr` and `basic_radiance_zarr` (a scene without surface reflectance has only the two radiance stores), and Planet's own files linked in place: the visual RGB COG, the usable data masks, the geolocation array, the thumbnail and the original HDF5 files. The [catalog README](../README.md) describes the stores, and the [agent guide](AGENTS.md) has queries for this collection.
+Each item has a Zarr v3 store, converted by this mirror, for each HDF5 file Planet published: `ortho_sr_zarr`, `ortho_radiance_zarr`, `basic_sr_zarr` and `basic_radiance_zarr` (a scene without surface reflectance has only the two radiance stores), and Planet's own files linked in place: the visual RGB COG, the usable data masks, the geolocation array, the thumbnail and the original HDF5 files. It also has `visual`, a true-colour map image that this mirror renders from the reflectance (from Planet's visual COG for a scene without reflectance). The [catalog README](../README.md) describes the stores, and the [agent guide](AGENTS.md) has queries for this collection.
 
 `items.parquet` indexes the items as [stac-geoparquet](https://github.com/stac-utils/stac-geoparquet), `footprints.pmtiles` draws the scene footprints in the data browser, and `footprints.parquet` holds the same polygons and attributes as GeoParquet.
 
@@ -63,7 +63,7 @@ It prints `(235, 244)`, a quarter of the 938 by 973 full-resolution grid on each
 ## Known limitations
 
 - 2 of the 17 scenes have Planet's `quality_category` `test`, which Planet gives an image that misses its sun-altitude, off-nadir or saturation thresholds: `20240925_185504_87_4001`, `20240925_185509_74_4001`.
-- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the visual mosaic, and each item links Planet's `ortho_visual` COG.
+- The thumbnail is a contact sheet of six scenes' centres, not a map of the collection. `overview.tif` is the mosaic of the scenes' map images at 120 m, and each item's `visual` is the scene at 30 m.
 - The scenes are the ones Planet chose to release for this theme, not a survey of it. See the [catalog README](../README.md#known-limitations) for the limitations every collection shares.
 
 ## License and attribution

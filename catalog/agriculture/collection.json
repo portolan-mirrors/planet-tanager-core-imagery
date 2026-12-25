@@ -203,6 +203,14 @@
         "thumbnail"
       ],
       "title": "Scene thumbnail (Planet)"
+    },
+    "visual": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "visual",
+        "overview"
+      ],
+      "title": "True-colour map image (Web Mercator)"
     }
   },
   "assets": {
@@ -274,8 +282,8 @@
       ],
       "title": "stac-geoparquet index of this collection's items",
       "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href.",
-      "file:size": 221913,
-      "file:checksum": "1220c217d36f37ad5eae7be4ecd80a7c7c0bc38088d02393d15c359b76e85a94ba13"
+      "file:size": 228838,
+      "file:checksum": "1220c8941cf1352b7a2cbcbaa4b54693c94823e79bb226622db87a9ebe039b655411"
     },
     "overview": {
       "href": "./overview.tif",
@@ -284,12 +292,31 @@
         "visual",
         "overview"
       ],
-      "title": "Overview mosaic of the scenes' visual RGB at 240 m (EPSG:3857)",
-      "description": "Planet's ortho_visual COGs resampled to 240 m in Web Mercator, for display only.",
+      "title": "Overview mosaic of the scenes' true-colour images at 120 m (EPSG:3857)",
+      "description": "Each scene's `visual` asset averaged to 120 m Web Mercator pixels and mosaicked, newest scene on top, as 8-bit RGBA (alpha 0 outside the scenes), for display only. Zoom in past it to the items' own images.",
+      "gsd": 120,
+      "bands": [
+        {
+          "name": "red",
+          "data_type": "uint8"
+        },
+        {
+          "name": "green",
+          "data_type": "uint8"
+        },
+        {
+          "name": "blue",
+          "data_type": "uint8"
+        },
+        {
+          "name": "alpha",
+          "data_type": "uint8"
+        }
+      ],
       "start_datetime": "2025-01-14T06:20:56.925880Z",
       "end_datetime": "2025-09-29T08:59:22.067891Z",
-      "file:size": 2123459,
-      "file:checksum": "122033a759c9e41e3f7945ffaf3ae110c5ebd7a5a6b90cd35294dc4677938263de87"
+      "file:size": 7672298,
+      "file:checksum": "1220119cc8beb65cad1a3aa36b8304d6b80fcc998608c1eb3acaf878c90db91aaafc"
     },
     "pmtiles": {
       "href": "./footprints.pmtiles",
@@ -303,8 +330,8 @@
         "footprints",
         "centres"
       ],
-      "file:size": 356420,
-      "file:checksum": "1220a52b4d44aaabe86579f841a0b2c45c919bfe0363dfbdde0401c16ce88361efbd"
+      "file:size": 356419,
+      "file:checksum": "122028c0beed1543d323f4ac69cd6f109c8fdf7821a95342140e4b5efee21aaa54e8"
     },
     "style-cloud": {
       "href": "./styles/cloud.json",
@@ -357,10 +384,10 @@
       "roles": [
         "thumbnail"
       ],
-      "title": "Scene footprints over a basemap",
-      "description": "The default style rendered over Esri World Light Gray Base.",
-      "file:size": 310758,
-      "file:checksum": "12209d12d76ff2e248fe587e92a284d03a16d17f5ac8324ed6b5e290a678539f0d41"
+      "title": "Contact sheet of six scenes",
+      "description": "The centre squares of six scenes' true-colour map images (the item asset `visual`), in a 3 by 2 grid: the scenes are scattered too widely for a map of the collection to show any of them.",
+      "file:size": 1155624,
+      "file:checksum": "1220f0b7abaeaa8d2dcb4fef012219e2160eed8aa6add94c2b5283980ba7c91ba8d4"
     }
   },
   "links": [

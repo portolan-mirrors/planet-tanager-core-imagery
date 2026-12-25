@@ -181,6 +181,14 @@
         "thumbnail"
       ],
       "title": "Scene thumbnail (Planet)"
+    },
+    "visual": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "visual",
+        "overview"
+      ],
+      "title": "True-colour map image (Web Mercator)"
     }
   },
   "assets": {
@@ -252,8 +260,8 @@
       ],
       "title": "stac-geoparquet index of this collection's items",
       "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href.",
-      "file:size": 164246,
-      "file:checksum": "1220d4e238ea6f7b80420734d709eea1733546e61dd990389cb45abc3463e8fec4f4"
+      "file:size": 169606,
+      "file:checksum": "1220f14bbc4bc754517951789d757052dbdef7492c4e5dde7af5154975c854ce9292"
     },
     "overview": {
       "href": "./overview.tif",
@@ -262,12 +270,31 @@
         "visual",
         "overview"
       ],
-      "title": "Overview mosaic of the scenes' visual RGB at 240 m (EPSG:3857)",
-      "description": "Planet's ortho_visual COGs resampled to 240 m in Web Mercator, for display only.",
+      "title": "Overview mosaic of the scenes' true-colour images at 60 m (EPSG:3857)",
+      "description": "Each scene's `visual` asset averaged to 60 m Web Mercator pixels and mosaicked, newest scene on top, as 8-bit RGBA (alpha 0 outside the scenes), for display only. Zoom in past it to the items' own images.",
+      "gsd": 60,
+      "bands": [
+        {
+          "name": "red",
+          "data_type": "uint8"
+        },
+        {
+          "name": "green",
+          "data_type": "uint8"
+        },
+        {
+          "name": "blue",
+          "data_type": "uint8"
+        },
+        {
+          "name": "alpha",
+          "data_type": "uint8"
+        }
+      ],
       "start_datetime": "2024-12-15T18:59:16.349662Z",
       "end_datetime": "2025-09-20T19:32:07.628088Z",
-      "file:size": 380655,
-      "file:checksum": "12207eae2feb01812a601aee7aae7790ed1f114572a1cb670bb26682f6c425c3e861"
+      "file:size": 4546159,
+      "file:checksum": "1220c1e1dfb043119382eb16d7542e06906757bc58dcf52e8319dfef2bd68ba287e5"
     },
     "pmtiles": {
       "href": "./footprints.pmtiles",
@@ -281,8 +308,8 @@
         "footprints",
         "centres"
       ],
-      "file:size": 64179,
-      "file:checksum": "12202eed8d242aa514b591cf95d1ea5d51a157acda52146536d8268c1ae7e6c9c203"
+      "file:size": 64180,
+      "file:checksum": "122025b88a8ad6f9188e4e285f40b4dc9830920f2d725f12e8534e43dcb92686faf5"
     },
     "style-cloud": {
       "href": "./styles/cloud.json",

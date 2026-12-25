@@ -21,6 +21,8 @@ Values are copied unchanged. The band centre `wavelength` (nm) is the dimension 
 
 The visual RGB, usable data mask and geolocation COGs, the original HDF5 files, the thumbnails and, for most scenes Planet filed under methane, the methane quicklooks stay at Planet's Google Cloud bucket. The items link them in place, with the HDF5 files under the `source` role.
 
+For the map, this mirror renders each scene's surface reflectance at the bands nearest 665, 565 and 490 nm, the red, green and blue Planet's product specification gives for its own visual product, into an 8-bit RGBA COG in Web Mercator (the item asset `visual`), on one fixed stretch per collection. Each collection's `overview.tif` is a mosaic of those images. The [agent guide](AGENTS.md#map-images-and-overviews) gives the stretches and why there is no false-colour image.
+
 ## Quickstart
 
 The spectrum of one pixel, read straight from a published store with [xarray](https://xarray.dev/). It fetches a few megabytes of the 1.9 GB store.
