@@ -8,10 +8,13 @@ Run after tools/build_catalog.py. For every collection it writes, under catalog/
   * styles/*.json        MapLibre styles over the PMTiles; only categories present in the
                          collection get a legend entry, and a property with one value gets
                          no style
-  * overview.tif         COG mosaic of the scenes' ortho_visual COGs in EPSG:3857 at 240 m
+  * overview.tif         RGBA COG mosaic in EPSG:3857 of the scenes' true-colour map images (the
+                         item asset `visual`, tools/scene_visuals.py), at the collection's
+                         `overview_m` (tools/catalog_config.yaml), newest scene on top
 and registers them as collection assets with file:size and file:checksum. An existing
 overview.tif is kept unless REBUILD_OVERVIEW=1, because it takes minutes per collection. Run
-`tools/build_visuals.py --file-meta-only` after replacing a thumbnail.
+`tools/build_visuals.py --file-meta-only` after replacing a thumbnail. Run
+tools/scene_visuals.py first: every item needs its `visual`.
 
 The PMTiles, parquet and COG files are ignored by git and published with tools/publish.py.
 """
@@ -207,65 +210,124 @@ def build(cid, idx):
                                   "description": STYLE_TEXT[key]}
     start = min(i["properties"]["datetime"] for i in items)
     end = max(i["properties"]["datetime"] for i in items)
-    # Which visual COGs the mosaic was built from, kept outside catalog/ so it is not published.
+    lacking = [i["id"] for i in items if "visual" not in i["assets"]]
+    if lacking:
+        raise SystemExit(f"{cid}: {len(lacking)} items have no visual, e.g. {lacking[0]}: run tools/scene_visuals.py")
+    pixel_m = overview_m(cid)
+    # Which images the mosaic was built from, kept outside catalog/ so it is not published.
     stamp = ROOT / "work" / "overview_sources" / f"{cid}.txt"
-    # Each line: the COG's URL and its file:checksum, so a file Planet replaced behind the
-    # same URL also marks the mosaic as stale.
-    srcs = "\n".join(sorted(f"{v['href']} {v.get('file:checksum', '')}"
-                             for v in (i["assets"]["ortho_visual"] for i in items))) + "\n"
+    # Each line: an image and its file:checksum, then the pixel size, so a re-rendered image
+    # or a new pixel size marks the mosaic as stale.
+    srcs = "\n".join([*sorted(f"{i['id']} {i['assets']['visual']['file:checksum']}" for i in items),
+                      f"pixel {pixel_m}"]) + "\n"
     if not (d / "overview.tif").exists() or os.environ.get("REBUILD_OVERVIEW") == "1":
-        overview(d, items)
+        overview(d, items, pixel_m)
         stamp.parent.mkdir(parents=True, exist_ok=True)
         stamp.write_text(srcs)
     elif not stamp.exists() or stamp.read_text() != srcs:
         raise SystemExit(f"{cid}: overview.tif was not built from the current scenes; rerun with REBUILD_OVERVIEW=1")
     assets["overview"] = {"href": "./overview.tif", "type": "image/tiff; application=geotiff; profile=cloud-optimized",
                           "roles": ["visual", "overview"],
-                          "title": "Overview mosaic of the scenes' visual RGB at 240 m (EPSG:3857)",
-                          "description": "Planet's ortho_visual COGs resampled to 240 m in Web Mercator, for display only.",
+                          "title": f"Overview mosaic of the scenes' true-colour images at {pixel_m:g} m (EPSG:3857)",
+                          "description": (f"Each scene's `visual` asset averaged to {pixel_m:g} m Web Mercator pixels and "
+                                          "mosaicked, newest scene on top, as 8-bit RGBA (alpha 0 outside the scenes), "
+                                          "for display only. Zoom in past it to the items' own images."),
+                          "gsd": pixel_m,
+                          "bands": [{"name": n, "data_type": "uint8"} for n in ("red", "green", "blue", "alpha")],
                           "start_datetime": start, "end_datetime": end}
     col["assets"] = dict(sorted(assets.items()))
     (d / "collection.json").write_text(json.dumps(col, indent=2, ensure_ascii=False) + "\n")
     return len(styles)
 
 
-def cog_versions(hrefs):
-    """The ETag of each visual COG now."""
-    from upstream import sweep
-    return {h: v["etag"] for h, v in sweep(hrefs).items()}
+def overview_m(cid):
+    for pid, cc in CFG["collections"].items():
+        if cc.get("id", pid) == cid:
+            return cc.get("overview_m", CFG["visuals"]["default_overview_m"])
+    raise SystemExit(f"unknown collection {cid}")
 
 
-def overview(d, items):
-    hrefs = [i["assets"]["ortho_visual"]["href"] for i in sorted(items, key=lambda i: i["id"])]
-    srcs = ["/vsicurl/" + h for h in hrefs]
-    # The mosaic must be of the versions the items' checksums describe: those of the sync's
-    # sweep (work/upstream_heads.json) when there is one, and unchanged while GDAL reads them.
-    from upstream import load_heads
-    saved = load_heads()
-    before = cog_versions(hrefs)
-    moved = [h for h in hrefs if h in saved and saved[h]["etag"] != before[h]]
-    if moved:
-        raise SystemExit(f"{len(moved)} visual COGs changed since they were hashed, e.g. {moved[0]}: sync again")
-    # Big intermediate file: put it on the conversion scratch disk when there is one.
+def visual_source(d, item):
+    """The scene's image: the local file when this machine has it, else its published copy."""
+    href = item["assets"]["visual"]["href"]
+    local = (d / item["id"] / href).resolve()
+    if local.exists():
+        if "1220" + hashlib.sha256(local.read_bytes()).hexdigest() != item["assets"]["visual"]["file:checksum"]:
+            raise SystemExit(f"{local} does not match its item's file:checksum: run tools/scene_visuals.py")
+        return str(local)
+    return f"/vsicurl/{CFG['public_base']}/{d.name}/{item['id']}/{href.removeprefix('./')}"
+
+
+# A sparse COG keeps one offset per tile even where it holds no data: at 512-pixel tiles,
+# 450,000 pixels a side is at most about 770,000 tiles, a few MB of offsets read in part.
+MAX_SIDE = 450_000
+
+
+def embed_vrt_statistics(rgba_vrt, mosaic):
+    """Write the exact statistics of the mosaic into each band of the RGBA VRT."""
+    import re
+    import rasterio
+    from rasterio.windows import Window
+    from scene_visuals import rgba_statistics
+    with rasterio.open(mosaic) as src:
+        tags = rgba_statistics(lambda b, r, c, h, w: src.read(b, window=Window(c, r, w, h)), src.height, src.width)
+    text = rgba_vrt.read_text()
+    bands = re.findall(r"<VRTRasterBand [^>]*>", text)
+    if len(bands) != 4:
+        raise SystemExit(f"{rgba_vrt}: expected 4 bands, found {len(bands)}")
+    for tag, t in zip(bands, tags):
+        md = "<Metadata>" + "".join(f'<MDI key="{k}">{v}</MDI>' for k, v in t.items()) + "</Metadata>"
+        text = text.replace(tag, tag + md, 1)
+    rgba_vrt.write_text(text)
+
+
+def overview(d, items, pixel_m):
+    from concurrent.futures import ThreadPoolExecutor
+    # Oldest first: gdalbuildvrt draws later files over earlier ones, so the newest is on top.
+    scenes = sorted(items, key=lambda i: (i["properties"]["datetime"], i["id"]))
+    env = {**os.environ, "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif",
+           "GDAL_HTTP_MAX_RETRY": "5", "GDAL_HTTP_RETRY_DELAY": "2"}
+    # Big intermediate files: put them on the conversion scratch disk when there is one.
     scratch = os.environ.get("TANAGER_SCRATCH")
     if scratch:
         pathlib.Path(scratch).mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
-        lst = pathlib.Path(tmp) / "srcs.txt"
-        lst.write_text("\n".join(srcs) + "\n")
-        vrt = pathlib.Path(tmp) / "warp.tif"
-        env = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif",
-               "GDAL_HTTP_MAX_RETRY": "5", "PATH": "/usr/bin:/bin"}
-        subprocess.run(["gdalwarp", "-q", "-overwrite", "-t_srs", "EPSG:3857", "-tr", "240", "240", "-tap",
-                        "-r", "average", "-srcalpha", "-dstalpha", "-wo", "NUM_THREADS=8", "-multi",
-                        "-co", "TILED=YES", "-co", "SPARSE_OK=TRUE", "-co", "COMPRESS=DEFLATE",
-                        "--optfile", str(lst), str(vrt)], check=True, env=env)
-        subprocess.run(["gdal_translate", "-q", "-of", "COG", "-co", "COMPRESS=DEFLATE", "-co", "SPARSE_OK=TRUE",
-                        "-co", "OVERVIEW_COMPRESS=DEFLATE", "-co", "BLOCKSIZE=512", str(vrt), str(d / "overview.tif")],
-                       check=True, env=env)
-    if cog_versions(hrefs) != before:
-        (d / "overview.tif").unlink()
-        raise SystemExit(f"{d.name}: a visual COG changed while the overview was built: rebuild it")
+        parts = [pathlib.Path(tmp) / f"{n:05d}.tif" for n in range(len(scenes))]
+
+        def warp(pair):
+            it, out = pair
+            # On the collection's grid (-tap), averaging; GDAL reads the image's internal
+            # overview nearest the target pixel.
+            subprocess.run(["gdalwarp", "-q", "-overwrite", "-t_srs", "EPSG:3857", "-tr", str(pixel_m), str(pixel_m),
+                            "-tap", "-r", "average", "-srcalpha", "-dstalpha", "-ot", "Byte",
+                            "-co", "COMPRESS=DEFLATE", "-co", "TILED=YES", visual_source(d, it), str(out)],
+                           check=True, env=env)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(warp, zip(scenes, parts)))
+        vrt = pathlib.Path(tmp) / "mosaic.vrt"
+        subprocess.run(["gdalbuildvrt", "-q", str(vrt), *map(str, parts)], check=True, env=env)
+        info = json.loads(subprocess.run(["gdalinfo", "-json", str(vrt)], capture_output=True, text=True,
+                                         check=True, env=env).stdout)
+        # gdalbuildvrt skips a file it cannot mosaic with only a warning: "files" lists the
+        # VRT and then every source it kept.
+        if set(info["files"][1:]) != set(map(str, parts)):
+            raise SystemExit(f"{d.name}: the mosaic holds {len(info['files']) - 1} of {len(parts)} scenes")
+        w, h = info["size"]
+        if max(w, h) > MAX_SIDE:
+            raise SystemExit(f"{d.name}: the mosaic is {w} x {h} pixels; raise its overview_m")
+        # Exact statistics, embedded in an RGBA VRT that the COG is copied from (GDAL's own
+        # statistics of an alpha-masked mosaic are wrong; PTL-DAT-009 and PTL-DAT-010 need them).
+        rgba = pathlib.Path(tmp) / "rgba.vrt"
+        subprocess.run(["gdal_translate", "-q", "-of", "VRT", "-b", "1", "-b", "2", "-b", "3", "-b", "4",
+                        "-colorinterp", "red,green,blue,alpha", str(vrt), str(rgba)], check=True, env=env)
+        embed_vrt_statistics(rgba, vrt)
+        tmp_out = d / "overview.tif.tmp"
+        subprocess.run(["gdal_translate", "-q", "-of", "COG", "-co", "COMPRESS=DEFLATE", "-co", "PREDICTOR=2",
+                        "-co", "SPARSE_OK=TRUE", "-co", "BLOCKSIZE=512", "-co", "RESAMPLING=AVERAGE",
+                        "-co", "OVERVIEWS=IGNORE_EXISTING", str(rgba), str(tmp_out)], check=True, env=env)
+        os.replace(tmp_out, d / "overview.tif")
+    print(f"{d.name}: overview of {len(scenes)} scenes at {pixel_m} m, {w} x {h} px, "
+          f"{(d / 'overview.tif').stat().st_size / 1e6:.1f} MB", flush=True)
 
 
 def file_meta(cid):

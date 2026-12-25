@@ -357,6 +357,26 @@ def fetch_work_files():
     local.write_text(remote)
     (WORK / "upstream_checksums.jsonl").write_bytes(http_get(f"{PUB}/data/upstream_checksums.jsonl"))
     (WORK / "zarr_uploaded.txt").write_text("".join(f"{r}\n" for r in sorted(rels)))
+    fetch_visuals_table()
+
+
+def fetch_visuals_table():
+    """Start work/visuals.jsonl from the bucket's data/visuals.jsonl, so only scenes without a
+    current published image are rendered. A local row stays where it is newer and its image is
+    here at its size (rendered on this machine, not yet published)."""
+    import scene_visuals
+    try:
+        remote = scene_visuals.parse_table(http_get(f"{PUB}/data/visuals.jsonl").decode())
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (403, 404):
+            raise
+        remote = {}
+    for k, r in scene_visuals.read_table().items():
+        img = scene_visuals.image_path(r["collection"], r["id"])
+        if (k not in remote or r["rendered"] > remote[k]["rendered"]) and img.exists() \
+                and img.stat().st_size == r["size"]:
+            remote[k] = r
+    scene_visuals.write_table(remote)
 
 
 def unconverted():
@@ -448,15 +468,24 @@ def cmd_run(a):
     cids = [CFG["collections"][p].get("id", p) for p in due]
     run([PY, "tools/build_catalog.py"])
     only = [x for c in cids for x in ("--only", c)]
+    # New and replaced scenes' map images (the others are reused from the published table),
+    # then the overviews built from them.
+    run([PY, "tools/scene_visuals.py", *only])
     run([PY, "tools/build_visuals.py", *only], env={**os.environ, "REBUILD_OVERVIEW": "1"})
-    if os.environ.get("SKILL"):
-        run(["bash", "tools/thumbnails.sh", *cids])
-        run([PY, "tools/build_visuals.py", "--file-meta-only", *only])
-    else:
-        print("SKILL is unset: keeping the previous thumbnails", flush=True)
+    sheets = [c for c in cids if c in CFG["visuals"]["contact_sheets"]]
+    maps = [c for c in cids if c not in sheets]
+    if sheets:
+        run([PY, "tools/contact_sheet.py", *sheets])
+    if maps and os.environ.get("SKILL"):
+        run(["bash", "tools/thumbnails.sh", *maps])
+    elif maps:
+        print("SKILL is unset: keeping the previous footprint-map thumbnails", flush=True)
+    run([PY, "tools/build_visuals.py", "--file-meta-only", *only])
     run([PY, "tools/build_docs.py"])
     run([PY, "tests/run_all.py"], env={**os.environ, "CI_LIGHT": "1"})
     run([PY, "tools/publish.py", "--confirm"])
+    # Only now, with the images published, may the table list them.
+    run([PY, "tools/scene_visuals.py", "--publish-table"])
     put_state(state)
     output(published="true", collections=",".join(cids))
     return 0

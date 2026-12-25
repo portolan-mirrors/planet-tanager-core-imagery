@@ -14,7 +14,14 @@ export BASEMAP_OPACITY="${BASEMAP_OPACITY:-0.8}"
 mkdir -p "$WORK"
 missing=0
 cols=("$@")
-[ ${#cols[@]} -gt 0 ] || cols=(ghg-plumes energy-mining natural-lands agriculture coastal-water-bodies urban snow-ice fire rocx2025)
+# By default the collections with a map thumbnail: those not in visuals.contact_sheets, whose
+# thumbnails tools/contact_sheet.py draws.
+[ ${#cols[@]} -gt 0 ] || mapfile -t cols < <(python3 -c '
+import yaml
+c = yaml.safe_load(open("tools/catalog_config.yaml"))
+for pid, cc in c["collections"].items():
+    if cc.get("id", pid) not in c["visuals"]["contact_sheets"]:
+        print(cc.get("id", pid))')
 for c in "${cols[@]}"; do
   bbox=$(python3 "$SKILL/scripts/read_collection.py" "catalog/$c/" | python3 -c "import json,sys; print(json.load(sys.stdin)['bbox'])")
   framed=$(python3 "$SKILL/scripts/frame.py" --bbox "$bbox" --size 1024 --max-context 99 | python3 -c "import json,sys; print(json.load(sys.stdin)['bbox'])")

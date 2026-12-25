@@ -12,7 +12,9 @@ catalog.json
 <collection>/items.parquet          stac-geoparquet copy of the items
 <collection>/footprints.parquet     scene polygons and attributes as GeoParquet, one row per scene
 <collection>/footprints.pmtiles     the same footprints as vector tiles, for the map
+<collection>/overview.tif           RGBA COG mosaic of the scenes' map images, Web Mercator
 <collection>/<scene>/<scene>.json   one STAC item per scene
+<collection>/<scene>/<scene>_visual.tif  the scene's true-colour map image (asset `visual`)
 data/<scene>/<scene>_<product>.zarr Zarr v3 stores, product = ortho_sr | ortho_radiance | basic_sr | basic_radiance
                                     (a later conversion: <scene>_<product>.<id>.zarr, see below)
 ```
@@ -131,6 +133,20 @@ print(lv.attrs["spatial:transform"][0], band.shape)
 
 It prints `240.0 (130, 118)`: at 8x a pixel is 240 m on a side, and the 1040 by 943 scene is 130 by 118.
 
+## Map images and overviews
+
+Each item's `visual` asset is a map image this mirror renders, for display only. Use the Zarr stores for any measurement.
+
+- **Bands.** Red, green and blue are the surface reflectance bands nearest 665, 565 and 490 nm. Planet's [Tanager Product Specification](https://planet.widen.net/s/g7hkc69nvr/planet-userdocumentation-tanager) (November 2025, Table 3-D) lists these for its own visual product: "3-band natural color: red band (665 nm), green band (565 nm), blue band (490 nm)". The nearest Tanager bands are about 1 nm away (for example 665.9, 565.8 and 490.9 nm in `20250114_062056_92_4001`). The asset description names the bands used for each scene.
+- **No false colour.** Planet gives no false-colour combination for Tanager, and a web map draws one image per item, so every collection gets natural colour. For a near-infrared view, read the band nearest 860 nm from a store, as in [Overviews](#overviews).
+- **Stretch.** Reflectance from 0 to the collection's maximum maps to grey levels 1 to 255, with a display gamma of 1.6. The maximum is the same for every scene of a collection, so neighbouring scenes match: 0.3 for most, 0.35 for `energy-mining` (bright desert fields) and 0.9 for `snow-ice`. Clouds and snow above the maximum show white. Grey level 0 and alpha 0 mark pixels where a band has no value.
+- **Grid.** Each image is an 8-bit RGBA COG in EPSG:3857 with internal overviews, at the scene's 30 m ground pixel (or coarser, so that no side exceeds 2048 pixels). The asset's `gsd` is the ground pixel.
+- **No reflectance.** For the few scenes without surface reflectance, `visual` is Planet's `ortho_visual` COG warped to Web Mercator, in Planet's colours. Its asset description says so.
+
+Planet's `ortho_visual` is in the scene's UTM zone, and the `recent_monthly_mosaic` of some items is a PlanetScope image, not Tanager. So `visual` has the roles `visual` and `overview`, and a data browser draws it in place of either.
+
+Each collection's `overview.tif` mosaics the `visual` images at a Web Mercator pixel of 120 m (60 m for `fire`, 30 m for `rocx2025`), with the newest scene on top. Its asset's `gsd` gives the pixel size.
+
 ## Chunking and read cost
 
 Cubes are stored with inner chunks of (8 bands, 64, 64) pixels inside shards of 8 bands by the whole image. So:
@@ -159,7 +175,7 @@ Each item's `collection_mode` is how Tanager scanned the scene. Planet's STAC gi
 - Stored surface reflectance values reach below 0 and above 1 in some pixels. `bands[].statistics` on each SR asset gives that store's minimum and maximum.
 - Planet published no surface reflectance for a few scenes, so their items have no `basic_sr_zarr` or `ortho_sr_zarr`. Check `assets` before you read one.
 - `ortho_ql_ch4`, `ql_ch4_json` and `recent_monthly_mosaic` exist only for the scenes Planet filed in `ghg-plumes`. `20250114_062056_92_4001` is also in `agriculture` and carries the same assets there. `20250703_063928_86_4001` is in `ghg-plumes` and `urban` and has none of the three in either. Planet calls the quicklook "not quantitative".
-- The visual, mask and geolocation COGs and the original HDF5 files are on Planet's bucket at `storage.googleapis.com`, not on Source Cooperative. They support range requests and CORS.
+- Planet's visual, mask and geolocation COGs and the original HDF5 files are on Planet's bucket at `storage.googleapis.com`, not on Source Cooperative. They support range requests and CORS.
 
 ## Provenance
 

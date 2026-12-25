@@ -12,7 +12,7 @@ Read `catalog/README.md` and `catalog/AGENTS.md` first. They are the published d
 
 | Tracked | Generated, ignored by git, published |
 |---|---|
-| `catalog/catalog.json`, `catalog/*/collection.json`, every `README.md` and `AGENTS.md`, `catalog/*/styles/`, thumbnails, the icon | item JSON `catalog/<collection>/<scene>/<scene>.json`, `items.parquet`, `footprints.parquet`, `footprints.pmtiles`, `overview.tif` |
+| `catalog/catalog.json`, `catalog/*/collection.json`, every `README.md` and `AGENTS.md`, `catalog/*/styles/`, thumbnails, the icon | item JSON `catalog/<collection>/<scene>/<scene>.json`, the scene map images `<scene>_visual.tif` beside it, `items.parquet`, `footprints.parquet`, `footprints.pmtiles`, `overview.tif` |
 
 Item JSON is generated from Planet's STAC and the Zarr manifest, so it never enters git. CI rebuilds it before the gates run (`.github/workflows/ci.yml`). Never commit a Zarr, GeoParquet, PMTiles or COG file.
 
@@ -23,8 +23,9 @@ Never hand-edit a generated file. Change the generator and rebuild.
 | File | Generator |
 |---|---|
 | items and `collection.json` | `tools/build_catalog.py`, with prose in `tools/catalog_config.yaml` |
+| `<scene>_visual.tif`, the item asset `visual`, `work/visuals.jsonl` (published as `data/visuals.jsonl`) | `tools/scene_visuals.py`, with the bands and stretches in `tools/catalog_config.yaml` (`visuals`) |
 | `items.parquet`, `footprints.parquet`, `footprints.pmtiles`, `styles/`, `overview.tif` | `tools/build_visuals.py` |
-| `thumbnail.png` | `tools/thumbnails.sh` (portolan-thumbnails skill scripts and chiitiler) |
+| `thumbnail.png` | `tools/contact_sheet.py` for the collections in `visuals.contact_sheets`; `tools/thumbnails.sh` (portolan-thumbnails skill scripts and chiitiler) for the others (`snow-ice`, `fire`, `rocx2025`) |
 | root `catalog.json`, every `README.md`, collection `AGENTS.md` | `tools/build_docs.py` |
 | `catalog/_assets/icon.png` | `tools/make_icon.py` |
 
@@ -46,13 +47,16 @@ uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python tools/upload_zarr.py --confirm --manifests
 .venv/bin/python tools/sync.py init            # baseline for the scheduled sync; sets each collection's `updated`
 .venv/bin/python tools/build_catalog.py
-.venv/bin/python tools/build_visuals.py        # about 3 minutes per collection for the overview
-SKILL=<portolan-thumbnails skill dir> PORT=<chiitiler port> tools/thumbnails.sh
+.venv/bin/python tools/scene_visuals.py        # each scene's map image; only new, replaced or restyled ones
+.venv/bin/python tools/build_visuals.py        # REBUILD_OVERVIEW=1 to redo the overview mosaics, minutes each
+.venv/bin/python tools/contact_sheet.py
+SKILL=<portolan-thumbnails skill dir> PORT=<chiitiler port> tools/thumbnails.sh   # the collections not in visuals.contact_sheets
 .venv/bin/python tools/build_visuals.py --file-meta-only
 .venv/bin/python tools/make_icon.py
 .venv/bin/python tools/build_docs.py
 .venv/bin/python tests/run_all.py
 .venv/bin/python tools/publish.py --confirm
+.venv/bin/python tools/scene_visuals.py --publish-table  # only after the images are published
 .venv/bin/python tools/sync.py init --confirm  # publish the baseline only now, after the catalog
 ```
 

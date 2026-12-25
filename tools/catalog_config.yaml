@@ -55,6 +55,8 @@ collections:
       (`recent_monthly_mosaic`).
   energy-mining:
     title: Energy and Mining
+    # Bright desert oil and gas fields: a median scene's brightest band reaches 0.27.
+    visual_max: 0.35
   natural-lands:
     title: Natural Lands
   agriculture:
@@ -65,12 +67,36 @@ collections:
     title: Urban
   snow-ice:
     title: Snow and Ice
+    # Snow and ice reflect most visible light: a median scene's brightest band reaches 0.93.
+    visual_max: 0.9
   fire:
     title: Fire
+    # Three clusters of scenes, not a world-wide scatter.
+    overview_m: 60
   ROCX2025:
     id: rocx2025
     title: ROCX 2025
+    # Every scene covers one campaign site, about 50 by 80 km: the overview keeps the native 30 m.
+    overview_m: 30
     theme: >-
       Planet's scene notes say each scene "covers the area of interest of the 2025 ROCX
       campaign led by Rochester Institute of Technology"
       ([ROCX 2025](https://www.rit.edu/dirs/ROCX2025)).
+
+# The per-scene map images (tools/scene_visuals.py) and the overview mosaics built from them
+# (tools/build_visuals.py). Red, green and blue are the wavelengths Planet's Tanager Product
+# Specification (November 2025, Table 3-D, "Tanager Visual Ortho Scene Product Attributes")
+# gives for its 3-band natural colour product: "red band (665 nm), green band (565 nm), blue
+# band (490 nm)". A collection's `visual_max` (surface reflectance mapped to white) and
+# `overview_m` (the overview's Web Mercator pixel, metres) override the defaults. Raise
+# `version` when the rendering code changes; a settings change re-renders by itself.
+visuals:
+  version: 2
+  wavelengths: {red: 665, green: 565, blue: 490}
+  gamma: 1.6
+  max_side: 2048
+  default_max: 0.3
+  default_overview_m: 120
+  # Collections whose thumbnail is a contact sheet of six scenes (tools/contact_sheet.py)
+  # rather than a footprint map (tools/thumbnails.sh).
+  contact_sheets: [ghg-plumes, energy-mining, natural-lands, agriculture, coastal-water-bodies, urban]

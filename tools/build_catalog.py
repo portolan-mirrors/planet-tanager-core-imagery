@@ -5,6 +5,10 @@ Inputs
   * work/zarr_manifest.jsonl one line per converted store, written by tools/convert_all.py
                             (published at <public_base>/data/zarr_manifest.jsonl; pass
                             --manifest-url to read it from there, as CI does)
+  * work/visuals.jsonl      one line per rendered scene image, written by
+                            tools/scene_visuals.py (published at data/visuals.jsonl; pass
+                            --visuals-url to read it from there). An item gets its `visual`
+                            asset only from a row rendered from its current store.
   * tools/catalog_config.yaml
 Outputs (all under catalog/)
   * <collection>/collection.json, committed
@@ -18,6 +22,7 @@ import json
 import pathlib
 import re
 import sys
+import urllib.error
 import urllib.request
 
 import yaml
@@ -25,6 +30,7 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from upstream import latest, read_jsonl, version_key  # noqa: E402
+import scene_visuals  # noqa: E402
 CAT = ROOT / "catalog"
 SRC = ROOT / "work" / "source"
 CFG = yaml.safe_load((ROOT / "tools" / "catalog_config.yaml").read_text())
@@ -146,6 +152,20 @@ def load_manifest(url=None):
     return latest(read_jsonl(text), "href")
 
 
+def load_visuals(url=None):
+    """{collection/scene: the latest row} of the scene image table; empty when there is none."""
+    if url:
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r:
+                text = r.read().decode()
+        except urllib.error.HTTPError as exc:
+            if exc.code in (403, 404):
+                return {}
+            raise
+        return scene_visuals.parse_table(text)
+    return scene_visuals.read_table()
+
+
 def levels_text(m):
     """The overview pyramid tools/pyramid.py wrote, as one sentence for the asset description."""
     if not m.get("levels"):
@@ -241,7 +261,7 @@ DESCRIPTIONS = {
 SCENE_ID = re.compile(r"[0-9]{8}_[0-9]{6}_[0-9]{2}_[0-9a-f]{4}", re.ASCII)
 
 
-def build_item(src, cid, manifest, sums, pid=None):
+def build_item(src, cid, manifest, sums, pid=None, visuals=None):
     # Scene ids become paths and Markdown; accept only Planet's id pattern.
     if not SCENE_ID.fullmatch(src["id"]):
         raise SystemExit(f"unexpected scene id {src['id']!r}: check Planet's STAC before syncing it")
@@ -290,7 +310,21 @@ def build_item(src, cid, manifest, sums, pid=None):
         ],
         "assets": dict(sorted(assets.items())),
     }
+    scene_visuals.attach(item, cid, visuals or {})
     return item
+
+
+def thumbnail_asset(cid):
+    """A contact sheet of scene images (tools/contact_sheet.py), or a footprint map (tools/thumbnails.sh)."""
+    if cid in CFG["visuals"]["contact_sheets"]:
+        return {"href": "./thumbnail.png", "type": "image/png", "roles": ["thumbnail"],
+                "title": "Contact sheet of six scenes",
+                "description": "The centre squares of six scenes' true-colour map images (the item asset "
+                               "`visual`), in a 3 by 2 grid: the scenes are scattered too widely for a map "
+                               "of the collection to show any of them."}
+    return {"href": "./thumbnail.png", "type": "image/png", "roles": ["thumbnail"],
+            "title": "Scene footprints over a basemap",
+            "description": "The default style rendered over Esri World Light Gray Base."}
 
 
 def union_bbox(bbs):
@@ -367,9 +401,7 @@ def build_collection(pid, src, items):
             "items": {"href": "./items.parquet", "type": "application/vnd.apache.parquet",
                       "roles": ["collection-mirror"], "title": "stac-geoparquet index of this collection's items",
                       "description": "One row per item, Hilbert-sorted, generated from the item JSON. Asset hrefs are struct fields, such as assets.ortho_sr_zarr.href."},
-            "thumbnail": {"href": "./thumbnail.png", "type": "image/png", "roles": ["thumbnail"],
-                          "title": "Scene footprints over a basemap",
-                          "description": "The default style rendered over Esri World Light Gray Base."},
+            "thumbnail": thumbnail_asset(cid),
             # The rel:pmtiles link above, as an asset too: a data browser draws assets, never
             # links. tools/build_visuals.py writes the file and stamps its size and checksum.
             "pmtiles": {"href": "./footprints.pmtiles", "type": "application/vnd.pmtiles", "roles": ["visual"],
@@ -394,6 +426,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--manifest-url", help="read the Zarr manifest from this URL instead of work/")
     ap.add_argument("--checksums-url", help="read upstream checksums from this URL instead of work/")
+    ap.add_argument("--visuals-url", help="read the scene image table from this URL instead of work/")
     ap.add_argument("--allow-missing", action="store_true", help="development: tolerate assets with no checksum")
     ap.add_argument("--items-only", action="store_true",
                     help="write the item JSON and leave collection.json alone (CI rebuilds items this way)")
@@ -407,6 +440,7 @@ def main():
     # after its checksum, so every store read here has its checksum in the later read.
     manifest = load_manifest(a.manifest_url)
     sums, every = load_checksums(ap_sums)
+    visuals = load_visuals(a.visuals_url)
     # An HDF5 asset's size and checksum are those of the version its store was converted
     # from, which may lag the latest checksum while a replacement is being converted. A
     # store without one is left out of `sums`, so the item build reports it as missing.
@@ -431,7 +465,7 @@ def main():
         for f in sorted((SRC / pid).glob("*.json")):
             if f.name == "collection.json" or (keep is not None and f.stem not in keep):
                 continue
-            items.append(build_item(json.loads(f.read_text()), cid, manifest, sums, pid))
+            items.append(build_item(json.loads(f.read_text()), cid, manifest, sums, pid, visuals))
         n_links = sum(1 for link in src["links"] if link["rel"] == "item")
         if keep is None:
             assert len(items) == n_links, (cid, len(items), n_links)

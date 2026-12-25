@@ -89,7 +89,7 @@ def write_heads(heads):
 
 def stamp(row):
     """Sort key of a row: (version time, revision time)."""
-    return (row.get("converted") or row.get("checked") or "", row.get("revised") or "")
+    return (row.get("converted") or row.get("checked") or row.get("rendered") or "", row.get("revised") or "")
 
 
 def version_key(row):

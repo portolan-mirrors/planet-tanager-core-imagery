@@ -95,7 +95,8 @@ ROOT_DESC = (
     "A mirror of Planet's open Tanager Core Imagery: hyperspectral scenes from the Tanager-1 imaging "
     "spectrometer, about 426 bands from 380 to 2500 nm at 30 m, grouped in Planet's nine theme collections. "
     "Each scene's radiance and surface reflectance HDF5 cubes are converted to Zarr v3 with wavelength "
-    "coordinates; its visual, usable-data-mask and geolocation COGs are linked in place at Planet's bucket. "
+    "coordinates; its visual, usable-data-mask and geolocation COGs are linked in place at Planet's bucket, "
+    "and each scene has a true-colour map image in Web Mercator, rendered by this mirror from its reflectance. "
     "Read the [README](README.md) first and the [AGENTS.md](AGENTS.md) before querying.\n\n"
     "License: CC BY 4.0. Attribution required: \"" + CFG["attribution"] + "\", where [YEAR] is the year "
     "of capture; preface it with \"Adapted from\" for the Zarr stores."
@@ -171,6 +172,8 @@ Planet publishes the spectral cubes as HDF-EOS5 files, which a reader can open i
 Values are copied unchanged. The band centre `wavelength` (nm) is the dimension coordinate of each cube, with the band `fwhm` (nm) beside it, so `ds.sel(wavelength=2200, method="nearest")` picks a band. The masks, view and sun angles, path length and (for reflectance) aerosol optical depth and water vapour from the HDF5 file are in the same store. The [agent guide](AGENTS.md) documents the layout, chunking and georeferencing.
 
 The visual RGB, usable data mask and geolocation COGs, the original HDF5 files, the thumbnails and, for most scenes Planet filed under methane, the methane quicklooks stay at Planet's Google Cloud bucket. The items link them in place, with the HDF5 files under the `source` role.
+
+For the map, this mirror renders each scene's surface reflectance at the bands nearest 665, 565 and 490 nm, the red, green and blue Planet's product specification gives for its own visual product, into an 8-bit RGBA COG in Web Mercator (the item asset `visual`), on one fixed stretch per collection. Each collection's `overview.tif` is a mosaic of those images. The [agent guide](AGENTS.md#map-images-and-overviews) gives the stretches and why there is no false-colour image.
 
 ## Quickstart
 
@@ -274,8 +277,14 @@ def collection_readme(cid, col, items, cols, pid):
     if no_sr:
         limits.append("- Planet published no surface reflectance for " + ", ".join(f"`{x}`" for x in no_sr)
                       + "; only the radiance stores exist for " + ("it." if len(no_sr) == 1 else "them."))
-    limits.append("- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the "
-                  "visual mosaic, and each item links Planet's `ortho_visual` COG.")
+    ov = col["assets"]["overview"]["gsd"]
+    if cid in CFG["visuals"]["contact_sheets"]:
+        limits.append("- The thumbnail is a contact sheet of six scenes' centres, not a map of the collection. "
+                      f"`overview.tif` is the mosaic of the scenes' map images at {ov:g} m, and each item's `visual` "
+                      "is the scene at 30 m.")
+    else:
+        limits.append("- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the "
+                      f"mosaic of the scenes' map images at {ov:g} m, and each item's `visual` is the scene at 30 m.")
     limits.append("- The scenes are the ones Planet chose to release for this theme, not a survey of it. See the "
                   "[catalog README](../README.md#known-limitations) for the limitations every collection shares.")
     places = list(dict.fromkeys(plain(i["properties"].get("location_description", "")) for i in
@@ -297,7 +306,7 @@ It holds {len(items)} scenes acquired from {min(i['properties']['datetime'] for 
 
 ## Assets of each scene
 
-Each item has a Zarr v3 store, converted by this mirror, for each HDF5 file Planet published: `ortho_sr_zarr`, `ortho_radiance_zarr`, `basic_sr_zarr` and `basic_radiance_zarr` (a scene without surface reflectance has only the two radiance stores), and Planet's own files linked in place: the visual RGB COG, the usable data masks, the geolocation array, the thumbnail and the original HDF5 files. The [catalog README](../README.md) describes the stores, and the [agent guide](AGENTS.md) has queries for this collection.
+Each item has a Zarr v3 store, converted by this mirror, for each HDF5 file Planet published: `ortho_sr_zarr`, `ortho_radiance_zarr`, `basic_sr_zarr` and `basic_radiance_zarr` (a scene without surface reflectance has only the two radiance stores), and Planet's own files linked in place: the visual RGB COG, the usable data masks, the geolocation array, the thumbnail and the original HDF5 files. It also has `visual`, a true-colour map image that this mirror renders from the reflectance (from Planet's visual COG for a scene without reflectance). The [catalog README](../README.md) describes the stores, and the [agent guide](AGENTS.md) has queries for this collection.
 
 `items.parquet` indexes the items as [stac-geoparquet](https://github.com/stac-utils/stac-geoparquet), `footprints.pmtiles` draws the scene footprints in the data browser, and `footprints.parquet` holds the same polygons and attributes as GeoParquet.
 
