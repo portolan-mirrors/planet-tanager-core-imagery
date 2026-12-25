@@ -240,7 +240,10 @@ def restyled():
     # Only the scenes the tracked collections list: a removed scene's row stays in the table.
     for pid, cc in CFG["collections"].items():
         cid = cc.get("id", pid)
-        col = json.loads((ROOT / "catalog" / cid / "collection.json").read_text())
+        path = ROOT / "catalog" / cid / "collection.json"
+        if not path.exists():
+            continue  # a theme added to the config and not built yet: nothing published to restyle
+        col = json.loads(path.read_text())
         ids = [link["href"].split("/")[1] for link in col["links"] if link["rel"] == "item"]
         version = scene_visuals.visual_version(cid)
         if any(table.get(scene_visuals.row_key(cid, i), {}).get("version") != version for i in ids):

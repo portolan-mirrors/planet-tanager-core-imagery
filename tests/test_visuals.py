@@ -93,6 +93,13 @@ check(restyled_with([{**r, "version": "v0-old"} if r["collection"] == "fire" els
       "an older version restyles its collection")
 check(restyled_with([r for r in current if r["collection"] != "urban"]) == ["urban"],
       "a listed scene without a row restyles its collection")
+saved_cfg = sync.CFG
+sync.CFG = {**saved_cfg, "collections": {**saved_cfg["collections"], "new-theme": {"title": "Not built yet"}}}
+try:
+    check(restyled_with([{**r, "version": "v0-old"} if r["collection"] == "fire" else r for r in current]) == ["fire"],
+          "a configured collection not built yet is skipped, and an old one still restyles")
+finally:
+    sync.CFG = saved_cfg
 
 # ---- the generated catalog ----
 cfg = sv.CFG
