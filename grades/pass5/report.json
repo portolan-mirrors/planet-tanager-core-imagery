@@ -1,59 +1,216 @@
 {
+  "schema": "catalog-grader-report/1",
+  "catalog": "/home/ubuntu/planet-tanager-core-imagery/catalog",
+  "repo": "/home/ubuntu/planet-tanager-core-imagery",
   "grade": "B",
-  "pass": 5,
-  "local": true,
-  "areas": {
-    "machine_contract": "B",
-    "honesty": "A",
-    "documentation": "B",
-    "access": "A",
-    "visuals": "A",
-    "organization": "A",
-    "maintenance": "A",
-    "concision": "B"
+  "complete": true,
+  "incomplete_reasons": [],
+  "ceiling": {
+    "grade": "none",
+    "reason": "rashid 0.5.2 ran on the local tree (286 files) with 0 errors, 4 warnings (PTL-CAT-001) and 1 info (PTL-EXT-002) (/rashid)."
   },
+  "invented_claims": 0,
+  "areas": {
+    "machine-contract": {
+      "grade": "B",
+      "summary": "rashid 0 errors, 4 PTL-CAT-001 warnings (F1). Every item's visual asset is described (proj:code, proj:shape, bands, file:size, file:checksum) and matched by item_assets.visual."
+    },
+    "honesty": {
+      "grade": "A",
+      "summary": "The new 'Map images and overviews' section quotes Planet's Tanager Product Specification, Table 3-D, for the bands; stretch values and pixel sizes match tools/catalog_config.yaml and the asset gsd. 0 invented claims."
+    },
+    "documentation": {
+      "grade": "B",
+      "summary": "README and AGENTS.md at every level with quickstart, limitations, CRS, join key, recipes; new files listed. F5 fixed. 7 of 9 READMEs lack theme narrative (F3); glint use uncited (F6); no recipe reads footprints.parquet (F7)."
+    },
+    "access": {
+      "grade": "A",
+      "summary": "The collector's 32 Python failures are the zarr ImportError environment error (/queries). Rerun with the repo venv, all 32 exit 0 (python_rerun.json), and tests/test_queries.py ran all 43 blocks against the published data with stated outputs checked: 0 failures."
+    },
+    "visuals": {
+      "grade": "A",
+      "summary": "6 of 9 thumbnails are now 3x2 contact sheets of true-colour scene crops (viewed); snow-ice, fire and rocx2025 keep locator maps. Every item has a true-colour visual COG and each overview.tif is a legible true-colour mosaic at 120 m (60 m fire, 45 m rocx2025). Styles and legends as in pass 4."
+    },
+    "organization": {
+      "grade": "A",
+      "summary": "Nine collections mirror Planet's own themes at one level; IDs short and lowercase; titles descriptive. Flat item lists are counted under machine contract."
+    },
+    "maintenance": {
+      "grade": "A",
+      "summary": "updated at every level (collections re-stamped 2026-12-25 for the new images); provenance links, contact, navigation links, generated docs. The daily sync re-renders, re-mosaics and re-stamps a collection whose map-image settings changed."
+    },
+    "concision": {
+      "grade": "B",
+      "summary": "No hype; AGENTS.md does not repeat the JSON. Three README sections are boilerplate in all 9 collections; AGENTS similarity reaches 0.89 (F4)."
+    }
+  },
+  "a_requirements": {
+    "met": false,
+    "requirements": {
+      "git": {
+        "met": true,
+        "evidence": "tools/build_catalog.py, build_visuals.py (now also footprints.parquet) and build_docs.py build the catalog; root vcs and issues links match the remote (/repo/vcs_link_matches_remote, /root_links)."
+      },
+      "ci": {
+        "met": true,
+        "evidence": "ci.yml runs tests/run_all.py (rashid via tests/test_conformance.py) on pull_request; docs-check.yml runs tests/test_queries.py against published data on cron '17 6 * * 1' and checks stated outputs (/repo/ci_validates_on_pull_request, /repo/ci_checks_docs_on_schedule)."
+      },
+      "logo": {
+        "met": true,
+        "evidence": "Viewed icon.png (256x256): a spectrum silhouette with violet-to-red gradient on navy, with clear absorption gaps; legible at small size (/icon)."
+      },
+      "registry": {
+        "met": false,
+        "evidence": "The collector skipped the lookup for a local tree (/registry/skipped), and it was not re-checked by hand. Unconfirmed, so not met (rubric step 6). The catalog's registry PR #460 was open at pass 3; a registry-submission review would waive this requirement."
+      }
+    }
+  },
+  "a_plus": {
+    "awarded": false,
+    "requirements": {
+      "rashid-clean": {
+        "met": false,
+        "evidence": "4 PTL-CAT-001 warnings (/rashid/warning_count)."
+      },
+      "candid": {
+        "met": false,
+        "evidence": "Uncertainty is published as data (surface_reflectance_uncertainty) and selection bias, test quality and the 'not quantitative' quicklook are named, but there is no inappropriate-uses section, no positional accuracy (Planet's ground_control is not explained) and no bias mitigations."
+      },
+      "narrative": {
+        "met": false,
+        "evidence": "Root README describes what Tanager measures; 7 of 9 collection READMEs describe only places and counts (F3)."
+      },
+      "experience": {
+        "met": false,
+        "evidence": "Advanced access patterns run; 6 of 9 thumbnails now pass visual gate question 2, the other 3 are locator maps (F2)."
+      }
+    }
+  },
+  "computation": [
+    "Step 1 ceiling: none. rashid ran with 0 errors and 4 warnings.",
+    "Step 2 areas: machine-contract B, honesty A, documentation B, access A, visuals A, organization A, maintenance A, concision B.",
+    "Step 3 combine: lowest is B. 5 of the other 7 areas are A, so it rises one step: A.",
+    "Step 4 honesty cap: 0 invented claims, no cap: A.",
+    "Step 5 ceiling: none: A.",
+    "Step 6 A requirements: registry is unconfirmed (the collector skips it for a local tree), so it is not met: B.",
+    "Step 7 A+ requirements: not applied: B."
+  ],
   "findings": [
+    {
+      "id": "F1",
+      "area": "machine-contract",
+      "severity": "minor",
+      "kind": "other",
+      "where": {
+        "node": "natural-lands",
+        "file": "docs/natural-lands/README.md",
+        "line": null
+      },
+      "quote": null,
+      "fact": "/rashid/by_rule/0",
+      "evidence": "Unchanged since pass 4. rashid 0.5.2 reports 4 PTL-CAT-001 warnings: agriculture (44 children), coastal-water-bodies (43), natural-lands (72), urban (58). Unchanged since pass 2.",
+      "fix": "Group the items of the four large collections into subcatalogs (for example by acquisition year or continent), or get PTL-CAT-001 relaxed for item lists and record the decision."
+    },
     {
       "id": "F2",
       "area": "visuals",
       "severity": "minor",
-      "status": "partly fixed",
-      "evidence": "/nodes thumbnails: 6 contact sheets, 3 locator maps (snow-ice, fire, rocx2025)",
-      "fix": "Add a contact-sheet layout for collections with fewer than six usable squares."
-    },
-    {
-      "id": "F1",
-      "status": "as pass 4"
+      "kind": "weak",
+      "where": {
+        "node": "snow-ice",
+        "file": "docs/snow-ice/README.md",
+        "line": null
+      },
+      "quote": "The thumbnail is a locator map of the scene footprints, not imagery.",
+      "fact": "/nodes/8/thumbnail",
+      "evidence": "Viewed all 9 saved thumbnails: agriculture, coastal-water-bodies, energy-mining, ghg-plumes, natural-lands and urban are 3x2 contact sheets of true-colour scene crops; snow-ice, fire and rocx2025 are still footprint locator maps (rocx2025's shows the footprints only).",
+      "fix": "Add a contact-sheet layout for collections with fewer than six well-imaged centre squares (for example a 2x1 or 1x1 sheet), so the last three cards show imagery."
     },
     {
       "id": "F3",
-      "status": "as pass 4"
+      "area": "documentation",
+      "severity": "minor",
+      "kind": "missing",
+      "where": {
+        "node": "fire",
+        "file": "docs/fire/README.md",
+        "line": 5
+      },
+      "quote": "Basic (georeferenced, unprojected) and ortho (georeferenced, projected) core imagery data products from Tanager-1 for Fire applications.",
+      "fact": "/nodes/8/README.md",
+      "evidence": "Unchanged since pass 4. Seven collection READMEs (energy-mining, natural-lands, agriculture, coastal-water-bodies, urban, snow-ice, fire) open with Planet's generic sentence and end the paragraph with a trailing space where theme prose would go; they list places but never say what the scenes show (for example, fire's January 2025 Los Angeles County scenes). Only ghg-plumes and rocx2025 have sourced theme prose.",
+      "fix": "Add a sourced theme paragraph for each of the seven collections in tools/catalog_config.yaml."
     },
     {
       "id": "F4",
-      "status": "as pass 4"
+      "area": "concision",
+      "severity": "minor",
+      "kind": "duplicated",
+      "where": {
+        "node": "energy-mining",
+        "file": "docs/energy-mining/AGENTS.md",
+        "line": null
+      },
+      "quote": null,
+      "fact": "/agents_similarity/0",
+      "evidence": "Unchanged since pass 4. The 'Assets of each scene', 'License and attribution' and 'Provenance' sections are the same in all 9 READMEs apart from names; AGENTS.md similarity peaks at 0.89 (energy-mining vs fire) and README similarity at 0.785.",
+      "fix": "Replace the three repeated README sections with a one-line link to the matching root README section."
     },
     {
       "id": "F6",
-      "status": "as pass 4"
+      "area": "documentation",
+      "severity": "minor",
+      "kind": "weak",
+      "where": {
+        "node": ".",
+        "file": "docs/root/AGENTS.md",
+        "line": 152
+      },
+      "quote": "Its name suggests pointing at sun glint, which brightens dark water, and methane studies use it offshore. That is an inference, not Planet's definition.",
+      "fact": null,
+      "evidence": "Unchanged since pass 4. Planet's Tanager page lists 'Glint (1x8) 18 to 481.2 km' without a description, as the doc says. The catalog's only glint scenes are the two 'Brazil Offshore' scenes in ghg-plumes, which supports the offshore methane use, but the sentence cites neither those scenes nor a study. Line moved from 150 to 152 by the two new layout lines.",
+      "fix": "Cite the two ghg-plumes glint scenes (or a published glint-mode methane study) as the evidence for the offshore-methane statement."
     },
     {
       "id": "F7",
-      "status": "as pass 4"
+      "area": "documentation",
+      "severity": "minor",
+      "kind": "missing",
+      "where": {
+        "node": ".",
+        "file": "docs/root/AGENTS.md",
+        "line": 13
+      },
+      "quote": "<collection>/footprints.parquet     scene polygons and attributes as GeoParquet, one row per scene",
+      "fact": "/queries",
+      "evidence": "Unchanged since pass 4. The new footprints.parquet is listed in the root AGENTS.md layout and in each README, and its asset has full table:columns, but none of the 43 code blocks reads it; every DuckDB recipe uses items.parquet. Not yet published, so its public URL returns 404 (expected); checked locally: GeoParquet 1.1 with bbox covering, rows = table:row_count = items in all 9 collections, geometries equal the items' in 276 of 276.",
+      "fix": "Add one DuckDB spatial recipe on footprints.parquet (for example, the scenes whose footprint contains a point) to the root AGENTS.md, with its stated result checked by tests/test_queries.py once the file is published."
     }
   ],
   "checked": {
     "collections_read": [
+      ".",
+      "ghg-plumes",
+      "energy-mining",
+      "natural-lands",
       "agriculture",
       "coastal-water-bodies",
-      "energy-mining",
-      "fire",
-      "ghg-plumes",
-      "natural-lands",
-      "rocx2025",
+      "urban",
       "snow-ice",
-      "urban"
+      "fire",
+      "rocx2025"
     ],
-    "thumbnails_viewed": 9
+    "claims_checked": 115,
+    "unverified": [
+      {
+        "quote": "It fetches a few megabytes of the 1.9 GB store.",
+        "where": {
+          "node": ".",
+          "file": "docs/root/README.md",
+          "line": 26
+        },
+        "reason": "Store size 1,868,749,827 bytes confirmed from file:size; bytes transferred by the pixel read were not measured."
+      }
+    ]
   }
 }
