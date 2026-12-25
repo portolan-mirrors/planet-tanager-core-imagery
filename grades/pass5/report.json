@@ -1,0 +1,59 @@
+{
+  "grade": "B",
+  "pass": 5,
+  "local": true,
+  "areas": {
+    "machine_contract": "B",
+    "honesty": "A",
+    "documentation": "B",
+    "access": "A",
+    "visuals": "A",
+    "organization": "A",
+    "maintenance": "A",
+    "concision": "B"
+  },
+  "findings": [
+    {
+      "id": "F2",
+      "area": "visuals",
+      "severity": "minor",
+      "status": "partly fixed",
+      "evidence": "/nodes thumbnails: 6 contact sheets, 3 locator maps (snow-ice, fire, rocx2025)",
+      "fix": "Add a contact-sheet layout for collections with fewer than six usable squares."
+    },
+    {
+      "id": "F1",
+      "status": "as pass 4"
+    },
+    {
+      "id": "F3",
+      "status": "as pass 4"
+    },
+    {
+      "id": "F4",
+      "status": "as pass 4"
+    },
+    {
+      "id": "F6",
+      "status": "as pass 4"
+    },
+    {
+      "id": "F7",
+      "status": "as pass 4"
+    }
+  ],
+  "checked": {
+    "collections_read": [
+      "agriculture",
+      "coastal-water-bodies",
+      "energy-mining",
+      "fire",
+      "ghg-plumes",
+      "natural-lands",
+      "rocx2025",
+      "snow-ice",
+      "urban"
+    ],
+    "thumbnails_viewed": 9
+  }
+}
