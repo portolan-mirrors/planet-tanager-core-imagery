@@ -17,3 +17,4 @@ The reports are kept exactly as the grader wrote them. Corrections to their word
 - `pass2/report.json`, finding F6: it gives Malibu as an example of the January 2025 fire scenes. In `catalog/fire/README.md`, Malibu is listed for 2024-12-15 and 2025-09-20, and the 2025-01-23 scenes are labelled Los Angeles County and the Unincorporated Santa Monica Mountains.
 - `pass2/report.md`, the heading "A and A+ requirements not met": all A requirements were met, as the paragraph under the heading and `a_requirements.met` in `report.json` say. Only the A+ requirements listed there were unmet.
 - `pass3/report.json`, finding F5: the agriculture README's "1 of the 44 scenes have" was corrected to "has" in the commit that added pass 3.
+- `pass4/report.json`, finding F4: its evidence gives the README similarity as 0.785, the pass 3 figure. The maximum `readme_similarity` in `pass4/facts.json` is 0.787 (energy-mining and fire). The finding and the grade are unchanged.
