@@ -508,7 +508,10 @@ def cmd_run(a):
     # settings change merged by hand re-renders on the next run, so no item loses its image.
     stale = subprocess.run([PY, "tools/scene_visuals.py", "--stale"], check=True, capture_output=True, cwd=ROOT,
                            text=True).stdout.split()
-    rebuild = cids + [c for c in stale if c not in cids]
+    # The restyled collections (by the published table) as well as the locally stale ones: an
+    # image rendered here and not yet published is current locally, but its collection's
+    # overview and thumbnail still need this run.
+    rebuild = list(dict.fromkeys([*cids, *styled, *stale]))
     if not rebuild:
         # An empty --only would mean every collection.
         raise SystemExit("nothing to rebuild: no collection is due and no image is stale")

@@ -96,8 +96,9 @@ STATE = ROOT / "work" / "sync_state.json"
 
 
 def synced(pid):
-    """When this collection last changed from Planet's side: tools/sync.py records it per
-    collection in work/sync_state.json. Before the first sync, the initial crawl time."""
+    """When this collection last changed, from Planet's side or by a restyle of its map images:
+    tools/sync.py records it per collection in work/sync_state.json. Before the first sync,
+    the initial crawl time."""
     if STATE.exists():
         rec = json.loads(STATE.read_text()).get("collections", {}).get(pid)
         if rec and rec.get("synced"):
