@@ -28,8 +28,8 @@
       "summary": "The collector's 32 Python failures are the zarr ImportError environment error (/queries). Rerun with the repo venv, all 32 exit 0 (python_rerun.json), and tests/test_queries.py ran all 43 blocks against the published data with stated outputs checked: 0 failures."
     },
     "visuals": {
-      "grade": "A",
-      "summary": "6 of 9 thumbnails are now 3x2 contact sheets of true-colour scene crops (viewed); snow-ice, fire and rocx2025 keep locator maps. Every item has a true-colour visual COG and each overview.tif is a legible true-colour mosaic at 120 m (60 m fire, 45 m rocx2025). Styles and legends as in pass 4."
+      "grade": "B",
+      "summary": "Every item has a true-colour visual COG and each overview.tif is a legible true-colour mosaic. 6 thumbnails are contact sheets of scene crops and rocx2025's footprints fill the frame, but snow-ice (world map, a few dots) and fire (mostly empty frame) fail gate question 2 (F2)."
     },
     "organization": {
       "grade": "A",
@@ -61,7 +61,7 @@
       },
       "registry": {
         "met": false,
-        "evidence": "The collector skipped the lookup for a local tree (/registry/skipped), and it was not re-checked by hand. Unconfirmed, so not met (rubric step 6). The catalog's registry PR #460 was open at pass 3; a registry-submission review would waive this requirement."
+        "evidence": "The collector skipped the lookup for a local tree (/registry/skipped), and it was not re-checked by hand. Moot: the grade is B before step 6."
       }
     }
   },
@@ -82,17 +82,17 @@
       },
       "experience": {
         "met": false,
-        "evidence": "Advanced access patterns run; 6 of 9 thumbnails now pass visual gate question 2, the other 3 are locator maps (F2)."
+        "evidence": "Advanced access patterns run; 7 of 9 thumbnails pass visual gate question 2, snow-ice and fire do not (F2)."
       }
     }
   },
   "computation": [
     "Step 1 ceiling: none. rashid ran with 0 errors and 4 warnings.",
-    "Step 2 areas: machine-contract B, honesty A, documentation B, access A, visuals A, organization A, maintenance A, concision B.",
-    "Step 3 combine: lowest is B. 5 of the other 7 areas are A, so it rises one step: A.",
-    "Step 4 honesty cap: 0 invented claims, no cap: A.",
-    "Step 5 ceiling: none: A.",
-    "Step 6 A requirements: registry is unconfirmed (the collector skips it for a local tree), so it is not met: B.",
+    "Step 2 areas: machine-contract B, honesty A, documentation B, access A, visuals B, organization A, maintenance A, concision B.",
+    "Step 3 combine: lowest is B. 4 of the other 7 areas are A (5 needed), so no raise: B.",
+    "Step 4 honesty cap: 0 invented claims, no cap: B.",
+    "Step 5 ceiling: none: B.",
+    "Step 6 A requirements: not applied, grade is not A: B.",
     "Step 7 A+ requirements: not applied: B."
   ],
   "findings": [
@@ -122,9 +122,9 @@
         "line": null
       },
       "quote": "The thumbnail is a locator map of the scene footprints, not imagery.",
-      "fact": "/nodes/8/thumbnail",
-      "evidence": "Viewed all 9 saved thumbnails: agriculture, coastal-water-bodies, energy-mining, ghg-plumes, natural-lands and urban are 3x2 contact sheets of true-colour scene crops; snow-ice, fire and rocx2025 are still footprint locator maps (rocx2025's shows the footprints only).",
-      "fix": "Add a contact-sheet layout for collections with fewer than six well-imaged centre squares (for example a 2x1 or 1x1 sheet), so the last three cards show imagery."
+      "fact": "/nodes/7/thumbnail",
+      "evidence": "Viewed all 9 saved thumbnails. agriculture, coastal-water-bodies, energy-mining, ghg-plumes, natural-lands and urban are 3x2 contact sheets of true-colour scene crops, and rocx2025's footprint map fills the frame. snow-ice is a world map with a few dots and fire a mostly empty frame (/nodes/8/thumbnail): both fail gate question 2.",
+      "fix": "Add a contact-sheet layout for collections with fewer than six well-imaged centre squares (for example a 2x1 or 1x1 sheet), so the snow-ice and fire cards show imagery."
     },
     {
       "id": "F3",
@@ -153,7 +153,7 @@
       },
       "quote": null,
       "fact": "/agents_similarity/0",
-      "evidence": "Unchanged since pass 4. The 'Assets of each scene', 'License and attribution' and 'Provenance' sections are the same in all 9 READMEs apart from names; AGENTS.md similarity peaks at 0.89 (energy-mining vs fire) and README similarity at 0.785.",
+      "evidence": "Unchanged since pass 4. The 'Assets of each scene', 'License and attribution' and 'Provenance' sections are the same in all 9 READMEs apart from names; AGENTS.md similarity peaks at 0.89 (energy-mining vs fire) and README similarity at 0.793 (snow-ice vs fire, /readme_similarity/0).",
       "fix": "Replace the three repeated README sections with a one-line link to the matching root README section."
     },
     {
@@ -164,11 +164,11 @@
       "where": {
         "node": ".",
         "file": "docs/root/AGENTS.md",
-        "line": 152
+        "line": 168
       },
       "quote": "Its name suggests pointing at sun glint, which brightens dark water, and methane studies use it offshore. That is an inference, not Planet's definition.",
       "fact": null,
-      "evidence": "Unchanged since pass 4. Planet's Tanager page lists 'Glint (1x8) 18 to 481.2 km' without a description, as the doc says. The catalog's only glint scenes are the two 'Brazil Offshore' scenes in ghg-plumes, which supports the offshore methane use, but the sentence cites neither those scenes nor a study. Line moved from 150 to 152 by the two new layout lines.",
+      "evidence": "Unchanged since pass 4. Planet's Tanager page lists 'Glint (1x8) 18 to 481.2 km' without a description, as the doc says. The catalog's only glint scenes are the two 'Brazil Offshore' scenes in ghg-plumes, which supports the offshore methane use, but the sentence cites neither those scenes nor a study. The sentence is now at line 168, after the new 'Map images and overviews' section.",
       "fix": "Cite the two ghg-plumes glint scenes (or a published glint-mode methane study) as the evidence for the offshore-methane statement."
     },
     {
@@ -207,7 +207,7 @@
         "where": {
           "node": ".",
           "file": "docs/root/README.md",
-          "line": 26
+          "line": 28
         },
         "reason": "Store size 1,868,749,827 bytes confirmed from file:size; bytes transferred by the pixel read were not measured."
       }
