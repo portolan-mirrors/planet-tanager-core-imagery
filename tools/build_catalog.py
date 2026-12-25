@@ -261,7 +261,7 @@ DESCRIPTIONS = {
 SCENE_ID = re.compile(r"[0-9]{8}_[0-9]{6}_[0-9]{2}_[0-9a-f]{4}", re.ASCII)
 
 
-def build_item(src, cid, manifest, sums, pid=None, visuals=None):
+def build_item(src, cid, manifest, sums, pid=None, visuals=None, stale_visuals=False):
     # Scene ids become paths and Markdown; accept only Planet's id pattern.
     if not SCENE_ID.fullmatch(src["id"]):
         raise SystemExit(f"unexpected scene id {src['id']!r}: check Planet's STAC before syncing it")
@@ -310,7 +310,7 @@ def build_item(src, cid, manifest, sums, pid=None, visuals=None):
         ],
         "assets": dict(sorted(assets.items())),
     }
-    scene_visuals.attach(item, cid, visuals or {})
+    scene_visuals.attach(item, cid, visuals or {}, allow_stale=stale_visuals)
     return item
 
 
@@ -427,6 +427,8 @@ def main():
     ap.add_argument("--manifest-url", help="read the Zarr manifest from this URL instead of work/")
     ap.add_argument("--checksums-url", help="read upstream checksums from this URL instead of work/")
     ap.add_argument("--visuals-url", help="read the scene image table from this URL instead of work/")
+    ap.add_argument("--allow-stale-visuals", action="store_true",
+                    help="CI: attach a scene image rendered from the item's source under older settings")
     ap.add_argument("--allow-missing", action="store_true", help="development: tolerate assets with no checksum")
     ap.add_argument("--items-only", action="store_true",
                     help="write the item JSON and leave collection.json alone (CI rebuilds items this way)")
@@ -465,7 +467,7 @@ def main():
         for f in sorted((SRC / pid).glob("*.json")):
             if f.name == "collection.json" or (keep is not None and f.stem not in keep):
                 continue
-            items.append(build_item(json.loads(f.read_text()), cid, manifest, sums, pid, visuals))
+            items.append(build_item(json.loads(f.read_text()), cid, manifest, sums, pid, visuals, a.allow_stale_visuals))
         n_links = sum(1 for link in src["links"] if link["rel"] == "item")
         if keep is None:
             assert len(items) == n_links, (cid, len(items), n_links)

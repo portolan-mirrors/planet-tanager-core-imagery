@@ -16,12 +16,17 @@ missing=0
 cols=("$@")
 # By default the collections with a map thumbnail: those not in visuals.contact_sheets, whose
 # thumbnails tools/contact_sheet.py draws.
-[ ${#cols[@]} -gt 0 ] || mapfile -t cols < <(python3 -c '
+if [ ${#cols[@]} -eq 0 ]; then
+  # A plain assignment, so set -e stops the script when the list cannot be read.
+  list=$(python3 -c '
 import yaml
 c = yaml.safe_load(open("tools/catalog_config.yaml"))
 for pid, cc in c["collections"].items():
     if cc.get("id", pid) not in c["visuals"]["contact_sheets"]:
         print(cc.get("id", pid))')
+  mapfile -t cols <<<"$list"
+  [ -n "${cols[0]:-}" ] || { echo "no map-thumbnail collections in tools/catalog_config.yaml" >&2; exit 1; }
+fi
 for c in "${cols[@]}"; do
   bbox=$(python3 "$SKILL/scripts/read_collection.py" "catalog/$c/" | python3 -c "import json,sys; print(json.load(sys.stdin)['bbox'])")
   framed=$(python3 "$SKILL/scripts/frame.py" --bbox "$bbox" --size 1024 --max-context 99 | python3 -c "import json,sys; print(json.load(sys.stdin)['bbox'])")

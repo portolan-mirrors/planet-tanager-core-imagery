@@ -55,6 +55,15 @@ check(not sv.is_current(row, "snow-ice", item) or sv.visual_version("snow-ice") 
 no_sr = {"id": item["id"], "assets": {"ortho_visual": item["assets"]["ortho_visual"]}}
 check(sv.source_of(no_sr) == ("planet_visual", "https://x/v.tif", "c"), "a scene without SR uses Planet's visual")
 check(sv.visual_version("snow-ice") != sv.visual_version("fire"), "the stretch is in the version")
+old = {**row, "key": sv.row_key("fire", item["id"]), "id": item["id"], "version": "v0-x", "max": 0.3, "gamma": 1.6,
+       "wavelengths": [665.0, 565.0, 490.0], "gsd": 30.0, "width": 10, "height": 10, "size": 1, "sha256": "0"}
+probe = json.loads(json.dumps(item))
+check(not sv.attach(probe, "fire", {old["key"]: old}) and "visual" not in probe["assets"],
+      "a row under older settings is not attached")
+check(sv.attach(probe, "fire", {old["key"]: old}, allow_stale=True) and "visual" in probe["assets"],
+      "allow_stale attaches a row of the same source under older settings (CI)")
+other = {**old, "source": "https://x/b.zarr"}
+check(not sv.attach(probe, "fire", {old["key"]: other}, allow_stale=True), "allow_stale never takes another source")
 
 # ---- the generated catalog ----
 cfg = sv.CFG
@@ -67,6 +76,7 @@ for pid, cc in cfg["collections"].items():
     check(ov is not None and ov.get("gsd") == want and f"{want:g} m" in ov.get("title", ""),
           f"{cid}: the overview asset does not name its {want} m pixel")
     check(ov is not None and {"visual", "overview"} <= set(ov.get("roles", [])), f"{cid}: overview roles")
+    check("visual" in col.get("item_assets", {}), f"{cid}: item_assets lacks the items' visual")
     for link in (x for x in col["links"] if x["rel"] == "item"):
         path = CAT / cid / link["href"]
         if not path.exists():
@@ -75,7 +85,7 @@ for pid, cc in cfg["collections"].items():
         v = it["assets"].get("visual")
         n += 1
         if v is None:
-            errors.append(f"{cid}/{it['id']}: no visual asset (tools/scene_visuals.py, then build_catalog.py)")
+            errors.append(f"{cid}/{it['id']}: no visual asset (run tools/scene_visuals.py)")
             continue
         check(v["href"] == f"./{it['id']}_visual.tif", f"{cid}/{it['id']}: visual href {v['href']}")
         check(v.get("proj:code") == "EPSG:3857", f"{cid}/{it['id']}: visual not in EPSG:3857")

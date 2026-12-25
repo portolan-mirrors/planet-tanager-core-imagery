@@ -467,13 +467,18 @@ def cmd_run(a):
     STATE.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
     cids = [CFG["collections"][p].get("id", p) for p in due]
     run([PY, "tools/build_catalog.py"])
-    only = [x for c in cids for x in ("--only", c)]
+    # The due collections, and any other whose images were rendered under older settings: a
+    # settings change merged by hand re-renders on the next run, so no item loses its image.
+    stale = subprocess.run([PY, "tools/scene_visuals.py", "--stale"], check=True, capture_output=True, cwd=ROOT,
+                           text=True).stdout.split()
+    rebuild = cids + [c for c in stale if c not in cids]
+    only = [x for c in rebuild for x in ("--only", c)]
     # New and replaced scenes' map images (the others are reused from the published table),
     # then the overviews built from them.
     run([PY, "tools/scene_visuals.py", *only])
     run([PY, "tools/build_visuals.py", *only], env={**os.environ, "REBUILD_OVERVIEW": "1"})
-    sheets = [c for c in cids if c in CFG["visuals"]["contact_sheets"]]
-    maps = [c for c in cids if c not in sheets]
+    sheets = [c for c in rebuild if c in CFG["visuals"]["contact_sheets"]]
+    maps = [c for c in rebuild if c not in sheets]
     if sheets:
         run([PY, "tools/contact_sheet.py", *sheets])
     if maps and os.environ.get("SKILL"):

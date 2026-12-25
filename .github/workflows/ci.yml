@@ -41,7 +41,8 @@ jobs:
           python tools/build_catalog.py --items-only --tracked-only \
             --manifest-url https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/zarr_manifest.jsonl \
             --checksums-url https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/upstream_checksums.jsonl \
-            --visuals-url https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/visuals.jsonl
+            --visuals-url https://data.source.coop/portolan-mirrors/planet-tanager-core-imagery/data/visuals.jsonl \
+            --allow-stale-visuals
 
       # CI_LIGHT exempts asset hrefs with a data suffix from the link check.
       # The checkout holds the metadata and not the bytes. Structural links

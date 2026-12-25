@@ -154,10 +154,15 @@ def visual_asset(row):
     }
 
 
-def attach(item, cid, table):
-    """Add the `visual` asset of a current row to an item, in place. True when it did."""
+def attach(item, cid, table, allow_stale=False):
+    """Add the `visual` asset of a current row to an item, in place. True when it did.
+    allow_stale also takes a row of the item's current source under older settings: CI checks
+    a change of settings against the images still published, before they are re-rendered."""
     row = table.get(row_key(cid, item["id"]))
-    if not is_current(row, cid, item):
+    src = source_of(item)
+    stale_ok = allow_stale and bool(row) and src is not None and (row["method"], row["source"],
+                                                                   row["source_checksum"]) == src
+    if not (is_current(row, cid, item) or stale_ok):
         item["assets"].pop("visual", None)
         return False
     item["assets"]["visual"] = visual_asset(row)
@@ -385,16 +390,19 @@ def items_of(cid):
     return [json.loads((CAT / cid / link["href"]).read_text()) for link in col["links"] if link["rel"] == "item"]
 
 
-def image_present(row):
-    """Whether a row's image is here, or published, at its recorded size."""
+def fetch_image(row):
+    """Make a current row's image present here: True when the local file has the row's
+    sha256, or its published copy (downloaded, then checked) does. False when it is published
+    nowhere, or not with these bytes, so it must be rendered again."""
     local = image_path(row["collection"], row["id"])
-    if local.exists():
-        return local.stat().st_size == row["size"]
+    if local.exists() and hashlib.sha256(local.read_bytes()).hexdigest() == row["sha256"]:
+        return True
     url = f"{PUB}/{row['collection']}/{row['id']}/{row['id']}_visual.tif"
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=60) as r:
-                return int(r.headers.get("Content-Length", -1)) == row["size"]
+            with urllib.request.urlopen(url, timeout=120) as r:
+                data = r.read()
+            break
         except urllib.error.HTTPError as exc:
             if exc.code in (403, 404):
                 return False
@@ -403,7 +411,40 @@ def image_present(row):
         except urllib.error.URLError:
             if attempt == 2:
                 raise
-    return False
+    if hashlib.sha256(data).hexdigest() != row["sha256"]:
+        return False
+    local.parent.mkdir(parents=True, exist_ok=True)
+    tmp = local.with_suffix(".tif.tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, local)
+    return True
+
+
+def stale_collections():
+    """The collections with an item whose image is not current."""
+    table = read_table()
+    out = []
+    for pid, cc in CFG["collections"].items():
+        cid = cc.get("id", pid)
+        if any(not is_current(table.get(row_key(cid, it["id"])), cid, it) for it in items_of(cid)):
+            out.append(cid)
+    return out
+
+
+def set_item_assets(cid, items):
+    """Keep collection.json's item_assets in step with the `visual` the items now carry."""
+    path = CAT / cid / "collection.json"
+    col = json.loads(path.read_text())
+    ia = col.get("item_assets", {})
+    if any("visual" in it["assets"] for it in items):
+        v = next(it["assets"]["visual"] for it in items if "visual" in it["assets"])
+        ia["visual"] = {k: v[k] for k in ("type", "roles", "title")}
+    else:
+        ia.pop("visual", None)
+    col["item_assets"] = dict(sorted(ia.items()))
+    text = json.dumps(col, indent=2, ensure_ascii=False) + "\n"
+    if path.read_text() != text:
+        path.write_text(text)
 
 
 def cmd_render(a):
@@ -425,11 +466,12 @@ def cmd_render(a):
                 kept += 1
                 continue
             todo.append((cid, it))
-    # A current row is reused only while its image exists, here or published, at its size.
+    # A current row is reused only while its image is here or published with its bytes; a
+    # published one is downloaded, so the overviews, thumbnails and local gates can read it.
     with ThreadPoolExecutor(max_workers=16) as pool:
         rows = [table[row_key(c, i["id"])] for c in cids if not a.only or c in a.only
                 for i in items_of(c) if is_current(table.get(row_key(c, i["id"])), c, i)]
-        lost = [r for r, ok in zip(rows, pool.map(image_present, rows)) if not ok]
+        lost = [r for r, ok in zip(rows, pool.map(fetch_image, rows)) if not ok]
     if not a.force:
         for r in lost:
             todo.append((r["collection"], json.loads((CAT / r["collection"] / r["id"] / f"{r['id']}.json").read_text())))
@@ -454,9 +496,11 @@ def cmd_render(a):
     for cid in cids:
         if a.only and cid not in a.only:
             continue
-        for it in items_of(cid):
+        items = items_of(cid)
+        for it in items:
             if attach(it, cid, table):
                 (CAT / cid / it["id"] / f"{it['id']}.json").write_text(json.dumps(it, indent=1, ensure_ascii=False) + "\n")
+        set_item_assets(cid, items)
     for msg in failed:
         print(f"FAILED {msg}", file=sys.stderr)
     return 1 if failed else 0
@@ -498,7 +542,11 @@ def main():
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--force", action="store_true", help="render every image again")
     ap.add_argument("--publish-table", action="store_true")
+    ap.add_argument("--stale", action="store_true", help="print the collections with an image to render, one a line")
     a = ap.parse_args()
+    if a.stale:
+        print("\n".join(stale_collections()))
+        return 0
     return cmd_publish_table(a) if a.publish_table else cmd_render(a)
 
 
