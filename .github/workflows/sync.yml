@@ -2,8 +2,9 @@ name: Sync with Planet
 
 # Daily check of Planet's Tanager STAC (tools/sync.py; see "How this mirror
 # stays current" in README.md). Planet adds Tanager scenes as they are tasked,
-# so the probe runs daily. It is 10 HEAD requests against stored ETags, and a
-# run with nothing new ends there. The Monday run skips the probe and re-hashes
+# so the probe runs daily. It is 10 HEAD requests against stored ETags and one
+# read of data/visuals.jsonl (a scene image under older render settings starts
+# a run too), and a run with nothing new ends there. The Monday run skips the probe and re-hashes
 # every item, because an edited item JSON need not change any collection's ETag.
 #
 # A due run converts the new HDF5 files on this runner, one at a time (about

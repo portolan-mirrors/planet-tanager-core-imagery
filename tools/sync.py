@@ -11,8 +11,10 @@ State lives in the bucket at data/sync_state.json, next to the Zarr manifest:
                takes them up even though the published records already show them as current
 
 Commands:
-  probe            10 HEAD requests. Prints changed=true when an ETag moved, a collection
-                   appeared, or a conversion is pending. Writes it to $GITHUB_OUTPUT too.
+  probe            10 HEAD requests and one read of data/visuals.jsonl. Prints changed=true when
+                   an ETag moved, a collection appeared, a conversion is pending, or a listed
+                   scene's map image is missing or of older render settings (a settings change
+                   merged by hand). Writes it to $GITHUB_OUTPUT too.
   run [--confirm]  crawl Planet's STAC, hash every item, HEAD every file the items link, and find
                    the collections whose items were added, removed or edited, or whose files
                    have no record of the version Planet serves now: a file Planet replaced
@@ -233,10 +235,17 @@ def restyled():
         if exc.code not in (403, 404):
             raise
         rows = []
-    seen = {r["collection"] for r in rows}
-    out = {r["collection"] for r in rows if r["version"] != scene_visuals.visual_version(r["collection"])}
-    out |= {cc.get("id", pid) for pid, cc in CFG["collections"].items()} - seen
-    return sorted(out)
+    table = {r["key"]: r for r in rows}
+    out = []
+    # Only the scenes the tracked collections list: a removed scene's row stays in the table.
+    for pid, cc in CFG["collections"].items():
+        cid = cc.get("id", pid)
+        col = json.loads((ROOT / "catalog" / cid / "collection.json").read_text())
+        ids = [link["href"].split("/")[1] for link in col["links"] if link["rel"] == "item"]
+        version = scene_visuals.visual_version(cid)
+        if any(table.get(scene_visuals.row_key(cid, i), {}).get("version") != version for i in ids):
+            out.append(cid)
+    return out
 
 
 def cmd_probe(_a):
@@ -485,6 +494,11 @@ def cmd_run(a):
         state["collections"][pid] = {
             "synced": stamp, "items": hashes.get(pid, {}),
             "item_updated": item_updated(old, hashes.get(pid, {}), touched.get(pid, set()), stamp, CFG["synced"])}
+    # A restyled collection publishes new images and overview: it gets a new `updated` too, so
+    # git_behind sees a run that published it and did not commit. Its items keep their times.
+    for pid, cc in CFG["collections"].items():
+        if cc.get("id", pid) in styled and pid not in due and pid in state["collections"]:
+            state["collections"][pid]["synced"] = stamp
     state.update(probe=probe, last_check=stamp, pending=False)
     state.pop("pending_due", None)
     STATE.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
@@ -495,6 +509,9 @@ def cmd_run(a):
     stale = subprocess.run([PY, "tools/scene_visuals.py", "--stale"], check=True, capture_output=True, cwd=ROOT,
                            text=True).stdout.split()
     rebuild = cids + [c for c in stale if c not in cids]
+    if not rebuild:
+        # An empty --only would mean every collection.
+        raise SystemExit("nothing to rebuild: no collection is due and no image is stale")
     only = [x for c in rebuild for x in ("--only", c)]
     # New and replaced scenes' map images (the others are reused from the published table),
     # then the overviews built from them.

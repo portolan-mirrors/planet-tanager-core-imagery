@@ -65,6 +65,35 @@ check(sv.attach(probe, "fire", {old["key"]: old}, allow_stale=True) and "visual"
 other = {**old, "source": "https://x/b.zarr"}
 check(not sv.attach(probe, "fire", {old["key"]: other}, allow_stale=True), "allow_stale never takes another source")
 
+# ---- tools/sync.py restyled(): which collections a settings change makes a run rebuild ----
+import sync  # noqa: E402
+
+
+def restyled_with(rows):
+    saved = sync.http_get
+    sync.http_get = lambda _url: "".join(json.dumps(r) + "\n" for r in rows).encode()
+    try:
+        return sync.restyled()
+    finally:
+        sync.http_get = saved
+
+
+current = []
+for pid, cc in sv.CFG["collections"].items():
+    cid = cc.get("id", pid)
+    col = json.loads((CAT / cid / "collection.json").read_text())
+    for link in (x for x in col["links"] if x["rel"] == "item"):
+        iid = link["href"].split("/")[1]
+        current.append({"key": sv.row_key(cid, iid), "collection": cid, "id": iid,
+                        "version": sv.visual_version(cid), "rendered": "2026-01-01T00:00:00Z"})
+gone = {"key": "fire/20200101_000000_00_4001", "collection": "fire", "id": "20200101_000000_00_4001",
+        "version": "v0-old", "rendered": "2026-01-01T00:00:00Z"}
+check(restyled_with(current + [gone]) == [], "a removed scene's old row restyles nothing")
+check(restyled_with([{**r, "version": "v0-old"} if r["collection"] == "fire" else r for r in current]) == ["fire"],
+      "an older version restyles its collection")
+check(restyled_with([r for r in current if r["collection"] != "urban"]) == ["urban"],
+      "a listed scene without a row restyles its collection")
+
 # ---- the generated catalog ----
 cfg = sv.CFG
 n = 0
