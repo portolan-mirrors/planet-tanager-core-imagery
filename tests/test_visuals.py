@@ -89,7 +89,10 @@ for pid, cc in cfg["collections"].items():
             continue
         check(v["href"] == f"./{it['id']}_visual.tif", f"{cid}/{it['id']}: visual href {v['href']}")
         check(v.get("proj:code") == "EPSG:3857", f"{cid}/{it['id']}: visual not in EPSG:3857")
-        check(max(v["proj:shape"]) <= cfg["visuals"]["max_side"], f"{cid}/{it['id']}: visual above max_side")
+        # Under CI_LIGHT an image may still be one of older settings (--allow-stale-visuals),
+        # rendered under another max_side; render() itself refuses an image above the limit.
+        if not CI_LIGHT:
+            check(max(v["proj:shape"]) <= cfg["visuals"]["max_side"], f"{cid}/{it['id']}: visual above max_side")
         check(set(v["roles"]) == {"visual", "overview"}, f"{cid}/{it['id']}: visual roles {v['roles']}")
         check([b["name"] for b in v["bands"]] == ["red", "green", "blue", "alpha"], f"{cid}/{it['id']}: bands")
         if not CI_LIGHT:

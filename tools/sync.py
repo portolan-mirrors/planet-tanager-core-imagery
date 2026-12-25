@@ -222,6 +222,23 @@ def output(**kv):
                 fh.write(f"{k}={v}\n")
 
 
+def restyled():
+    """The collections with a published image under older render settings, or with none
+    published at all, from data/visuals.jsonl: a settings change merged by hand makes a run
+    proceed even when Planet changed nothing."""
+    import scene_visuals
+    try:
+        rows = scene_visuals.parse_table(http_get(f"{PUB}/data/visuals.jsonl").decode()).values()
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (403, 404):
+            raise
+        rows = []
+    seen = {r["collection"] for r in rows}
+    out = {r["collection"] for r in rows if r["version"] != scene_visuals.visual_version(r["collection"])}
+    out |= {cc.get("id", pid) for pid, cc in CFG["collections"].items()} - seen
+    return sorted(out)
+
+
 def cmd_probe(_a):
     state = remote_state()
     if state is None:
@@ -241,7 +258,10 @@ def cmd_probe(_a):
     moved = [u for u, e in seen.items() if e is None or state["probe"].get(u) != e]
     for u in moved:
         print(f"ETag moved: {u}")
-    output(changed="true" if moved else "false")
+    styled = restyled()
+    for c in styled:
+        print(f"images under older render settings: {c}")
+    output(changed="true" if moved or styled else "false")
     return 0
 
 
@@ -423,10 +443,13 @@ def cmd_run(a):
         due = {pid: "forced" for pid in CFG["collections"]}
     probe = crawl_probe()
     output(due=",".join(CFG["collections"][p].get("id", p) for p in due) or "none")
+    styled = restyled()
+    for c in styled:
+        print(f"restyle: {c}: images under older render settings")
     if not a.confirm:
         print("dry run: nothing converted or published")
         return 0
-    if not due:
+    if not due and not styled:
         state.update(probe=probe, last_check=now(), pending=False)
         put_state(state)
         print("nothing changed")
