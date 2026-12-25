@@ -12,7 +12,7 @@ Read `catalog/README.md` and `catalog/AGENTS.md` first. They are the published d
 
 | Tracked | Generated, ignored by git, published |
 |---|---|
-| `catalog/catalog.json`, `catalog/*/collection.json`, every `README.md` and `AGENTS.md`, `catalog/*/styles/`, thumbnails, the icon | item JSON `catalog/<collection>/<scene>/<scene>.json`, `items.parquet`, `footprints.pmtiles`, `overview.tif` |
+| `catalog/catalog.json`, `catalog/*/collection.json`, every `README.md` and `AGENTS.md`, `catalog/*/styles/`, thumbnails, the icon | item JSON `catalog/<collection>/<scene>/<scene>.json`, `items.parquet`, `footprints.parquet`, `footprints.pmtiles`, `overview.tif` |
 
 Item JSON is generated from Planet's STAC and the Zarr manifest, so it never enters git. CI rebuilds it before the gates run (`.github/workflows/ci.yml`). Never commit a Zarr, GeoParquet, PMTiles or COG file.
 
@@ -23,7 +23,7 @@ Never hand-edit a generated file. Change the generator and rebuild.
 | File | Generator |
 |---|---|
 | items and `collection.json` | `tools/build_catalog.py`, with prose in `tools/catalog_config.yaml` |
-| `items.parquet`, `footprints.pmtiles`, `styles/`, `overview.tif` | `tools/build_visuals.py` |
+| `items.parquet`, `footprints.parquet`, `footprints.pmtiles`, `styles/`, `overview.tif` | `tools/build_visuals.py` |
 | `thumbnail.png` | `tools/thumbnails.sh` (portolan-thumbnails skill scripts and chiitiler) |
 | root `catalog.json`, every `README.md`, collection `AGENTS.md` | `tools/build_docs.py` |
 | `catalog/_assets/icon.png` | `tools/make_icon.py` |

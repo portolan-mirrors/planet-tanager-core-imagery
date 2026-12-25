@@ -10,6 +10,8 @@ The root is `https://data.source.coop/portolan-mirrors/planet-tanager-core-image
 catalog.json
 <collection>/collection.json        one of Planet's nine themes
 <collection>/items.parquet          stac-geoparquet copy of the items
+<collection>/footprints.parquet     scene polygons and attributes as GeoParquet, one row per scene
+<collection>/footprints.pmtiles     the same footprints as vector tiles, for the map
 <collection>/<scene>/<scene>.json   one STAC item per scene
 data/<scene>/<scene>_<product>.zarr Zarr v3 stores, product = ortho_sr | ortho_radiance | basic_sr | basic_radiance
                                     (a later conversion: <scene>_<product>.<id>.zarr, see below)
