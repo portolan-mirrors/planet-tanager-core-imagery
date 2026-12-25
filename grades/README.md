@@ -5,7 +5,7 @@ Each `passN/` directory holds one run of the Portolan catalog-grader skill on th
 - `report.md` and `report.json`: the grade and its findings.
 - `facts.json`: the facts the collector gathered.
 - `docs/`: the snapshot of the documentation that was graded. The root README and AGENTS.md are under `docs/root/`, and a report path `docs/README.md` or `docs/AGENTS.md` means that file. Links inside the snapshots are left as they were in the catalog, so relative links to the root documentation (`../README.md`) do not resolve inside the snapshot.
-- `python_rerun.json` (passes 2 and 3): the grader's rerun of the Python examples with every dependency installed. Pass 1 also reran them, but kept no file; its report.json, finding F3, gives the result.
+- `python_rerun.json` (passes 2 to 4): the grader's rerun of the Python examples with every dependency installed. Pass 1 also reran them, but kept no file; its report.json, finding F3, gives the result.
 
 The grader's copies of the thumbnails and the logo are not kept. They duplicate files in `catalog/`.
 
