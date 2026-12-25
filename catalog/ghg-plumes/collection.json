@@ -4,7 +4,8 @@
   "stac_extensions": [
     "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json",
     "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json",
-    "https://stac-extensions.github.io/file/v2.1.0/schema.json"
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/table/v1.2.0/schema.json"
   ],
   "id": "ghg-plumes",
   "title": "Tanager-1 GHGs and Other Gases",
@@ -206,6 +207,66 @@
     }
   },
   "assets": {
+    "footprints": {
+      "href": "./footprints.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": [
+        "data"
+      ],
+      "title": "Scene footprints and attributes (GeoParquet)",
+      "description": "One row per scene: the polygon and attributes footprints.pmtiles draws. Use items.parquet for the full item metadata.",
+      "table:primary_geometry": "geometry",
+      "table:row_count": 8,
+      "table:columns": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "Item id, Planet's scene id. Joins to items.parquet id."
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "description": "Acquisition date, UTC (the item's datetime)."
+        },
+        {
+          "name": "month",
+          "type": "int32",
+          "description": "Acquisition month as YYYYMM, which the month style steps on."
+        },
+        {
+          "name": "quality_category",
+          "type": "string",
+          "description": "Planet's quality_category: standard or test."
+        },
+        {
+          "name": "collection_mode",
+          "type": "string",
+          "description": "Planet's collection_mode (imaging sensitivity mode)."
+        },
+        {
+          "name": "cloud_percent",
+          "type": "double",
+          "description": "Planet's cloud_percent, 0 to 100."
+        },
+        {
+          "name": "place",
+          "type": "string",
+          "description": "Planet's location_description, empty when it gives none."
+        },
+        {
+          "name": "geometry",
+          "type": "geometry",
+          "description": "Planet's scene footprint polygon, WGS 84."
+        },
+        {
+          "name": "bbox",
+          "type": "struct",
+          "description": "Footprint bounding box (xmin, ymin, xmax, ymax), the GeoParquet covering column."
+        }
+      ],
+      "file:size": 4076,
+      "file:checksum": "12205c0183a6a039e0a0be3f4ad4118e8f8e91aabd3e3a184592d0eee573496806ff"
+    },
     "items": {
       "href": "./items.parquet",
       "type": "application/vnd.apache.parquet",
@@ -230,6 +291,21 @@
       "end_datetime": "2025-07-03T06:39:28.862430Z",
       "file:size": 725816,
       "file:checksum": "1220a99fada42f460435ee1b3278c251da0a67a76f7d6ac52c8d4324b98893b8ac5a"
+    },
+    "pmtiles": {
+      "href": "./footprints.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "roles": [
+        "visual"
+      ],
+      "title": "Scene footprints and centres (vector tiles)",
+      "description": "Planet's scene polygons (layer footprints) and one point per scene (layer centres), for the styles below.",
+      "pmtiles:layers": [
+        "footprints",
+        "centres"
+      ],
+      "file:size": 97137,
+      "file:checksum": "12201740e3d7b32d12881843dc57eda58e1b41d3ed87b26886c9d529a1f8d15c9f18"
     },
     "style-cloud": {
       "href": "./styles/cloud.json",

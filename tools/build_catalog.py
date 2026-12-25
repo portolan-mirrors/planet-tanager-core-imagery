@@ -217,6 +217,19 @@ def zarr_asset(m):
     return product + "_zarr", a
 
 
+# The columns of footprints.parquet, which tools/build_visuals.py writes.
+FOOTPRINT_COLUMNS = [
+    {"name": "id", "type": "string", "description": "Item id, Planet's scene id. Joins to items.parquet id."},
+    {"name": "date", "type": "date", "description": "Acquisition date, UTC (the item's datetime)."},
+    {"name": "month", "type": "int32", "description": "Acquisition month as YYYYMM, which the month style steps on."},
+    {"name": "quality_category", "type": "string", "description": "Planet's quality_category: standard or test."},
+    {"name": "collection_mode", "type": "string", "description": "Planet's collection_mode (imaging sensitivity mode)."},
+    {"name": "cloud_percent", "type": "double", "description": "Planet's cloud_percent, 0 to 100."},
+    {"name": "place", "type": "string", "description": "Planet's location_description, empty when it gives none."},
+    {"name": "geometry", "type": "geometry", "description": "Planet's scene footprint polygon, WGS 84."},
+    {"name": "bbox", "type": "struct", "description": "Footprint bounding box (xmin, ymin, xmax, ymax), the GeoParquet covering column."},
+]
+
 # Collection assets that tools/build_visuals.py owns; a rebuild here keeps them.
 VISUAL_ASSETS = {"overview"}
 MISSING = []  # upstream hrefs with no checksum yet; main() fails unless --allow-missing
@@ -329,7 +342,8 @@ def build_collection(pid, src, items):
         "type": "Collection",
         "stac_version": "1.1.0",
         "stac_extensions": ["https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json",
-                            "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json", EXT["file"]],
+                            "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json", EXT["file"],
+                            "https://stac-extensions.github.io/table/v1.2.0/schema.json"],
         "id": cid,
         "title": f"Tanager-1 {cc['title']}",
         "description": desc,
@@ -356,6 +370,20 @@ def build_collection(pid, src, items):
             "thumbnail": {"href": "./thumbnail.png", "type": "image/png", "roles": ["thumbnail"],
                           "title": "Scene footprints over a basemap",
                           "description": "The default style rendered over Esri World Light Gray Base."},
+            # The rel:pmtiles link above, as an asset too: a data browser draws assets, never
+            # links. tools/build_visuals.py writes the file and stamps its size and checksum.
+            "pmtiles": {"href": "./footprints.pmtiles", "type": "application/vnd.pmtiles", "roles": ["visual"],
+                        "title": "Scene footprints and centres (vector tiles)",
+                        "description": "Planet's scene polygons (layer footprints) and one point per scene "
+                                       "(layer centres), for the styles below.",
+                        "pmtiles:layers": ["footprints", "centres"]},
+            # The GeoParquet the PMTiles render (PORTO-FMT-062), from tools/build_visuals.py.
+            "footprints": {"href": "./footprints.parquet", "type": "application/vnd.apache.parquet",
+                           "roles": ["data"], "title": "Scene footprints and attributes (GeoParquet)",
+                           "description": "One row per scene: the polygon and attributes footprints.pmtiles "
+                                          "draws. Use items.parquet for the full item metadata.",
+                           "table:primary_geometry": "geometry", "table:row_count": len(items),
+                           "table:columns": FOOTPRINT_COLUMNS},
         },
         "links": links,
     }
@@ -421,7 +449,7 @@ def main():
         old = d / "collection.json"
         if old.exists():
             kept = {k: v for k, v in json.loads(old.read_text())["assets"].items() if k in VISUAL_ASSETS or k.startswith("style-")}
-            for k in ("items", "thumbnail"):
+            for k in ("items", "thumbnail", "pmtiles", "footprints"):
                 prev = json.loads(old.read_text())["assets"].get(k, {})
                 for f in ("file:size", "file:checksum"):
                     if f in prev:

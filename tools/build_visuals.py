@@ -2,6 +2,7 @@
 
 Run after tools/build_catalog.py. For every collection it writes, under catalog/<id>/:
   * items.parquet        stac-geoparquet mirror of the item JSON, Hilbert-sorted with gpio
+  * footprints.parquet   the scene polygons as GeoParquet, the data the PMTiles render
   * footprints.pmtiles   two layers: `footprints` (Planet's scene polygons) and `centres`
                          (one point per scene, so scenes stay visible at world scale)
   * styles/*.json        MapLibre styles over the PMTiles; only categories present in the
@@ -80,15 +81,51 @@ def centre(geom):
     return [sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)]
 
 
+def footprint_props(it):
+    """The attributes of one scene in footprints.pmtiles and footprints.parquet."""
+    p = it["properties"]
+    return {"id": it["id"], "date": p["datetime"][:10], "month": int(p["datetime"][:7].replace("-", "")),
+            "quality_category": p["quality_category"], "collection_mode": p["collection_mode"],
+            "cloud_percent": p["cloud_percent"], "place": p.get("location_description", "")}
+
+
+def footprints_parquet(d, items):
+    """footprints.parquet: the scene polygons footprints.pmtiles draws, one row per scene.
+
+    The GeoParquet the PMTiles render (PORTO-FMT-062), with the same attributes. GeoParquet
+    1.1, Hilbert-sorted, with a bbox covering column.
+    """
+    import duckdb
+    with tempfile.TemporaryDirectory() as tmp:
+        rows = pathlib.Path(tmp) / "rows.jsonl"
+        with rows.open("w") as f:
+            for it in sorted(items, key=lambda i: i["id"]):
+                f.write(json.dumps({**footprint_props(it), "geom": json.dumps(it["geometry"])}) + "\n")
+        raw = pathlib.Path(tmp) / "raw.parquet"
+        con = duckdb.connect()
+        con.execute("INSTALL spatial; LOAD spatial;")
+        con.execute(f"""COPY (SELECT id, CAST(date AS DATE) AS date, CAST(month AS INTEGER) AS month, quality_category,
+                                    collection_mode, CAST(cloud_percent AS DOUBLE) AS cloud_percent, place,
+                                    ST_GeomFromGeoJSON(geom) AS geometry
+                             FROM read_json('{rows}', format='newline_delimited',
+                                            columns={{'id': 'VARCHAR', 'date': 'VARCHAR', 'month': 'BIGINT',
+                                                      'quality_category': 'VARCHAR', 'collection_mode': 'VARCHAR',
+                                                      'cloud_percent': 'DOUBLE', 'place': 'VARCHAR', 'geom': 'VARCHAR'}}))
+                        TO '{raw}' (FORMAT parquet)""")
+        out = d / "footprints.parquet"
+        run(["gpio", "sort", "hilbert", str(raw), str(out), "--overwrite", "--add-bbox",
+             "--geoparquet-version", "1.1", "--compression", "zstd"])
+        n = con.execute(f"SELECT count(*) FROM read_parquet('{out}')").fetchone()[0]
+    if n != len(items):
+        raise SystemExit(f"{d.name}: {n} footprints for {len(items)} items")
+
+
 def footprints(d, items):
     with tempfile.TemporaryDirectory() as tmp:
         poly, pts = pathlib.Path(tmp) / "footprints.geojsonl", pathlib.Path(tmp) / "centres.geojsonl"
         with poly.open("w") as fp, pts.open("w") as fc:
             for it in sorted(items, key=lambda i: i["id"]):
-                p = it["properties"]
-                props = {"id": it["id"], "date": p["datetime"][:10], "month": int(p["datetime"][:7].replace("-", "")),
-                         "quality_category": p["quality_category"], "collection_mode": p["collection_mode"],
-                         "cloud_percent": p["cloud_percent"], "place": p.get("location_description", "")}
+                props = footprint_props(it)
                 fp.write(json.dumps({"type": "Feature", "geometry": it["geometry"], "properties": props}) + "\n")
                 fc.write(json.dumps({"type": "Feature", "geometry": {"type": "Point", "coordinates": centre(it["geometry"])},
                                      "properties": props}) + "\n")
@@ -135,6 +172,7 @@ def build(cid, idx):
     col = json.loads((d / "collection.json").read_text())
     items = items_of(d, col)
     items_parquet(d, items)
+    footprints_parquet(d, items)
     footprints(d, items)
     sdir = d / "styles"
     sdir.mkdir(exist_ok=True)
