@@ -7,7 +7,7 @@
   "id": "planet-tanager-core-imagery",
   "title": "Planet Tanager Core Imagery",
   "description": "A mirror of Planet's open Tanager Core Imagery: hyperspectral scenes from the Tanager-1 imaging spectrometer, about 426 bands from 380 to 2500 nm at 30 m, grouped in Planet's nine theme collections. Each scene's radiance and surface reflectance HDF5 cubes are converted to Zarr v3 with wavelength coordinates; its visual, usable-data-mask and geolocation COGs are linked in place at Planet's bucket, and each scene has a true-colour map image in Web Mercator, rendered by this mirror from its reflectance. Read the [README](README.md) first and the [AGENTS.md](AGENTS.md) before querying.\n\nLicense: CC BY 4.0. Attribution required: \"Tanager STAC Data, available at www.planet.com/data/stac © [YEAR] Planet Labs PBC. All Rights Reserved\", where [YEAR] is the year of capture; preface it with \"Adapted from\" for the Zarr stores.",
-  "updated": "2026-12-24T20:12:57Z",
+  "updated": "2026-12-25T13:30:42Z",
   "links": [
     {
       "rel": "self",

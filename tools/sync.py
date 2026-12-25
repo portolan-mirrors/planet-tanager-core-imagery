@@ -582,12 +582,16 @@ def cmd_init(a):
     def changed(pid):
         return pid in touched or set(old.get(pid, {}).get("items", {})) != set(hashes.get(pid, {}))
 
+    # A collection whose published images are of older render settings is restyled by this
+    # rebuild, as by a scheduled run: it gets a new time too, its items keep theirs.
+    styled = set(restyled())
+
     def synced(pid):
-        # Keep a collection's time while its items and files are as last synced.
+        # Keep a collection's time while its items, files and images are as last synced.
         rec = old.get(pid)
         if rec is None:
             return CFG["synced"]
-        return stamp_now if changed(pid) else rec["synced"]
+        return stamp_now if changed(pid) or CFG["collections"][pid].get("id", pid) in styled else rec["synced"]
 
     state = {"probe": probe, "last_check": stamp_now, "pending": False,
              "collections": {pid: {"synced": synced(pid), "items": hashes.get(pid, {}),

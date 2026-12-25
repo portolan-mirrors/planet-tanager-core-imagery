@@ -214,6 +214,16 @@ def build(cid, idx):
     if lacking:
         raise SystemExit(f"{cid}: {len(lacking)} items have no visual, e.g. {lacking[0]}: run tools/scene_visuals.py")
     pixel_m = overview_m(cid)
+    # The overview must be coarser than most of the images it is made of, so zooming in past it
+    # gains detail. An image's Web Mercator pixel is its ground pixel over cos(latitude), so a
+    # polar scene's is far coarser than the rest: the median is the measure.
+    import math
+    import statistics
+    median = statistics.median(i["assets"]["visual"]["gsd"] / math.cos(math.radians((i["bbox"][1] + i["bbox"][3]) / 2))
+                               for i in items)
+    if pixel_m < median:
+        raise SystemExit(f"{cid}: overview_m {pixel_m} is finer than its median scene's Web Mercator pixel "
+                         f"({median:.1f} m): raise it in tools/catalog_config.yaml")
     # Which images the mosaic was built from, kept outside catalog/ so it is not published.
     stamp = ROOT / "work" / "overview_sources" / f"{cid}.txt"
     # Each line: an image and its file:checksum, then the pixel size, so a re-rendered image
@@ -228,10 +238,11 @@ def build(cid, idx):
         raise SystemExit(f"{cid}: overview.tif was not built from the current scenes; rerun with REBUILD_OVERVIEW=1")
     assets["overview"] = {"href": "./overview.tif", "type": "image/tiff; application=geotiff; profile=cloud-optimized",
                           "roles": ["visual", "overview"],
-                          "title": f"Overview mosaic of the scenes' true-colour images at {pixel_m:g} m (EPSG:3857)",
+                          "title": f"Overview mosaic of the scenes' true-colour images at {pixel_m:g} m Web Mercator pixels (EPSG:3857)",
                           "description": (f"Each scene's `visual` asset averaged to {pixel_m:g} m Web Mercator pixels and "
                                           "mosaicked, newest scene on top, as 8-bit RGBA (alpha 0 outside the scenes), "
-                                          "for display only. Zoom in past it to the items' own images."),
+                                          "for display only. Zoom in past it to the items' own images. Its gsd is "
+                                          "the Web Mercator pixel, the ground pixel at the equator."),
                           "gsd": pixel_m,
                           "bands": [{"name": n, "data_type": "uint8"} for n in ("red", "green", "blue", "alpha")],
                           "start_datetime": start, "end_datetime": end}

@@ -280,11 +280,12 @@ def collection_readme(cid, col, items, cols, pid):
     ov = col["assets"]["overview"]["gsd"]
     if cid in CFG["visuals"]["contact_sheets"]:
         limits.append("- The thumbnail is a contact sheet of six scenes' centres, not a map of the collection. "
-                      f"`overview.tif` is the mosaic of the scenes' map images at {ov:g} m, and each item's `visual` "
-                      "is the scene at 30 m.")
+                      f"`overview.tif` is the mosaic of the scenes' map images at {ov:g} m Web Mercator pixels, and "
+                      "each item's `visual` is the scene at its 30 m ground pixel.")
     else:
         limits.append("- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the "
-                      f"mosaic of the scenes' map images at {ov:g} m, and each item's `visual` is the scene at 30 m.")
+                      f"mosaic of the scenes' map images at {ov:g} m Web Mercator pixels, and each item's `visual` is the "
+                      "scene at its 30 m ground pixel.")
     limits.append("- The scenes are the ones Planet chose to release for this theme, not a survey of it. See the "
                   "[catalog README](../README.md#known-limitations) for the limitations every collection shares.")
     places = list(dict.fromkeys(plain(i["properties"].get("location_description", "")) for i in

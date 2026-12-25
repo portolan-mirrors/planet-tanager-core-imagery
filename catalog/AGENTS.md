@@ -145,7 +145,7 @@ Each item's `visual` asset is a map image this mirror renders, for display only.
 
 Planet's `ortho_visual` is in the scene's UTM zone, and the `recent_monthly_mosaic` of some items is a PlanetScope image, not Tanager. So `visual` has the roles `visual` and `overview`, and a data browser draws it in place of either.
 
-Each collection's `overview.tif` mosaics the `visual` images at a Web Mercator pixel of 120 m (60 m for `fire`, 30 m for `rocx2025`), with the newest scene on top. Its asset's `gsd` gives the pixel size.
+Each collection's `overview.tif` mosaics the `visual` images at a Web Mercator pixel of 120 m (60 m for `fire`, 45 m for `rocx2025`), with the newest scene on top. Its asset's `gsd` gives that pixel size, which is coarser than the Web Mercator pixel of most of the images (their 30 m ground pixel over the cosine of the latitude, so far coarser for a polar scene), so zooming in past the overview gains detail.
 
 ## Chunking and read cost
 

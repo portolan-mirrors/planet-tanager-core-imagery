@@ -62,7 +62,7 @@
       ]
     }
   },
-  "updated": "2026-12-24T20:12:57Z",
+  "updated": "2026-12-25T13:30:42Z",
   "summaries": {
     "platform": [
       "Planet"
@@ -293,8 +293,8 @@
         "visual",
         "overview"
       ],
-      "title": "Overview mosaic of the scenes' true-colour images at 120 m (EPSG:3857)",
-      "description": "Each scene's `visual` asset averaged to 120 m Web Mercator pixels and mosaicked, newest scene on top, as 8-bit RGBA (alpha 0 outside the scenes), for display only. Zoom in past it to the items' own images.",
+      "title": "Overview mosaic of the scenes' true-colour images at 120 m Web Mercator pixels (EPSG:3857)",
+      "description": "Each scene's `visual` asset averaged to 120 m Web Mercator pixels and mosaicked, newest scene on top, as 8-bit RGBA (alpha 0 outside the scenes), for display only. Zoom in past it to the items' own images. Its gsd is the Web Mercator pixel, the ground pixel at the equator.",
       "gsd": 120,
       "bands": [
         {
@@ -331,8 +331,8 @@
         "footprints",
         "centres"
       ],
-      "file:size": 97137,
-      "file:checksum": "12209072b0a61fcbae570a3602542c4443fc4f71b9f13db3cf3da7c1c5121ffef619"
+      "file:size": 97136,
+      "file:checksum": "1220ab7b02bc1dc5323b5b2e299df6ef4f8be33310c4708e2496e78140a399d40644"
     },
     "style-cloud": {
       "href": "./styles/cloud.json",

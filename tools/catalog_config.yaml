@@ -76,8 +76,9 @@ collections:
   ROCX2025:
     id: rocx2025
     title: ROCX 2025
-    # Every scene covers one campaign site, about 50 by 80 km: the overview keeps the native 30 m.
-    overview_m: 30
+    # Every scene covers one campaign site, about 50 by 80 km. At 43 degrees north a 30 m ground
+    # pixel is about 41 m in Web Mercator: the overview's 45 m keeps nearly all of it.
+    overview_m: 45
     theme: >-
       Planet's scene notes say each scene "covers the area of interest of the 2025 ROCX
       campaign led by Rochester Institute of Technology"

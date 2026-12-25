@@ -57,7 +57,7 @@ It prints `(179, 198)`, a quarter of the 713 by 791 full-resolution grid on each
 ## Known limitations
 
 - 3 of the 11 scenes have Planet's `quality_category` `test`, which Planet gives an image that misses its sun-altitude, off-nadir or saturation thresholds: `20241215_185916_33_4001`, `20250123_185507_64_4001`, `20250123_185518_92_4001`.
-- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the mosaic of the scenes' map images at 60 m, and each item's `visual` is the scene at 30 m.
+- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the mosaic of the scenes' map images at 60 m Web Mercator pixels, and each item's `visual` is the scene at its 30 m ground pixel.
 - The scenes are the ones Planet chose to release for this theme, not a survey of it. See the [catalog README](../README.md#known-limitations) for the limitations every collection shares.
 
 ## License and attribution

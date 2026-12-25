@@ -52,7 +52,7 @@ It prints `(241, 226)`, a quarter of the 962 by 904 full-resolution grid on each
 
 ## Known limitations
 
-- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the mosaic of the scenes' map images at 120 m, and each item's `visual` is the scene at 30 m.
+- The thumbnail is a locator map of the scene footprints, not imagery. `overview.tif` is the mosaic of the scenes' map images at 120 m Web Mercator pixels, and each item's `visual` is the scene at its 30 m ground pixel.
 - The scenes are the ones Planet chose to release for this theme, not a survey of it. See the [catalog README](../README.md#known-limitations) for the limitations every collection shares.
 
 ## License and attribution
